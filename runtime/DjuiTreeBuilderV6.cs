@@ -117,7 +117,9 @@ public static class DjuiTreeBuilderV6
         {
             root = (Panel)BuildNode(session.CurrentPage.Root, session, project.DefaultFont, imageVisuals, progressVisuals, borderVisuals, buttonStates, bindingRegistrations);
             root.Parent = host;
-            session.SetNodeUpdater((node, control, sceneScale) => ApplyNodeFields(control, node, project.DefaultFont, imageVisuals, progressVisuals, borderVisuals, buttonStates, sceneScale));
+            session.SetNodeUpdater((node, previous, control, sceneScale) => ApplyNodeFields(control, node, previous, project.DefaultFont, imageVisuals, progressVisuals, borderVisuals, buttonStates, sceneScale));
+            // 每次重排末尾重放本树绑定：重排会重放 authored 字段，而 text/visible/disabled/value 绑定值不写会话模型，不重放即被洗回 JSON 默认值
+            session.AfterRelayout += () => DjuiBindingSystem.Replay(bindingRegistrations);
             session.Relayout();
             var instance = new DjuiTreeInstanceV6(host, root, session, ownsHost, imageVisuals, progressVisuals, borderVisuals, buttonStates, bindingRegistrations);
             session.Owner = instance;   // SetImage 运行期经它取 ImageVisuals/ButtonStates（建树期绑定首放时为 null，SetImageCore 有专门处理）
@@ -156,7 +158,7 @@ public static class DjuiTreeBuilderV6
             _ => throw new NotSupportedException($"DJUI v6: node '{node.Id}' uses unsupported starType '{node.StarType}'.")
         };
 
-        ApplyNodeFields(control, node, defaultFont, imageVisuals, progressVisuals, borderVisuals, buttonStates, sceneScale);
+        ApplyNodeFields(control, node, null, defaultFont, imageVisuals, progressVisuals, borderVisuals, buttonStates, sceneScale);
         // 滚动容器恒裁切（滚动语义的一部分，不可关；与编辑器 normalize 兜底同语义，防未经编辑器的旧数据）
         if (control is PanelScrollable) control.ClipContent = true;
         ApplyInteraction(control, node.Interaction);
@@ -233,16 +235,22 @@ public static class DjuiTreeBuilderV6
         return control;
     }
 
-    private static void ApplyNodeFields(Control control, DjuiNodeV6 node, string? defaultFont, DjuiImageVisualLayerV6 imageVisuals, DjuiProgressVisualLayerV6 progressVisuals, DjuiBorderVisualLayerV6 borderVisuals, DjuiButtonStateRegistryV6 buttonStates, float sceneScale = 1f)
+    /// <summary>
+    /// authored 字段应用（建树首放与 relayout 重放共用）。
+    /// previous＝上一轮解析视图的同 id 节点：内容态字段（文本、字色、显隐、禁用、底色、进度值——业务运行期最常直接写在控件上的属性）
+    /// 仅在 authored 值相对上一轮发生变化时才写入，未变化则保留控件上的运行态；previous 为 null（建树首放 / reapplyAuthored 重排）时全部写入。
+    /// 几何与随缩放变化的属性（字号、描边、边框、图片/进度条绘制矩形）不受 previous 影响，每次重放照常刷新。
+    /// </summary>
+    private static void ApplyNodeFields(Control control, DjuiNodeV6 node, DjuiNodeV6? previous, string? defaultFont, DjuiImageVisualLayerV6 imageVisuals, DjuiProgressVisualLayerV6 progressVisuals, DjuiBorderVisualLayerV6 borderVisuals, DjuiButtonStateRegistryV6 buttonStates, float sceneScale = 1f)
     {
         // 控件 Name 取页面 JSON 的 name 字段——引擎 FindChild(name) / FindChildren(name) 的寻址依据（含克隆体）
         if (!string.IsNullOrWhiteSpace(node.Name)) control.Name = node.Name;
-        ApplyBasic(control, node.Basic);
+        ApplyBasic(control, node.Basic, previous?.Basic);
         ApplyTransformFields(control, node.Transform);
-        ApplyAppearance(control, node.Appearance);
-        ApplyProgress(control, node.Progress);
+        ApplyAppearance(control, node.Appearance, previous?.Appearance);
+        ApplyProgress(control, node.Progress, previous?.Progress);
         var isRadialProgress = control is Progress progress && IsRadial(progress);
-        ApplyText(control, node.Text, defaultFont, sceneScale);
+        ApplyText(control, node.Text, defaultFont, sceneScale, previous?.Text);
         ApplyImageRefresh(control, node, imageVisuals, buttonStates);
         // 边框层在图片层之后挂载（描边盖图、仍在 authored 子项之下），relayout/SetImage 重放同构刷新
         borderVisuals.Apply(node.Id, control, node.Appearance, sceneScale);
@@ -298,10 +306,11 @@ public static class DjuiTreeBuilderV6
             control.VerticalContentAlignment = vertical;
     }
 
-    private static void ApplyBasic(Control control, DjuiBasicV6? basic)
+    /// <summary>Visible / Disabled 为内容态：authored 值未变则保留控件上的运行态（业务直接写 Visible / SetDisabled 的结果）。</summary>
+    private static void ApplyBasic(Control control, DjuiBasicV6? basic, DjuiBasicV6? previous)
     {
-        if (basic?.Visible is bool visible) control.Visible = visible;
-        if (basic?.Disabled is bool disabled) control.Disabled = disabled;
+        if (basic?.Visible is bool visible && previous?.Visible != visible) control.Visible = visible;
+        if (basic?.Disabled is bool disabled && previous?.Disabled != disabled) control.Disabled = disabled;
         if (basic?.IsStatic is bool isStatic) control.IsStatic = isStatic;
     }
 
@@ -312,10 +321,11 @@ public static class DjuiTreeBuilderV6
         if (transform?.ZIndex is int zIndex) control.ZIndex = zIndex;
     }
 
-    private static void ApplyAppearance(Control control, DjuiAppearanceV6? appearance)
+    /// <summary>Background 为内容态（authored 值未变则保留运行态，如业务动态改的底色），其余外观属性照常应用。</summary>
+    private static void ApplyAppearance(Control control, DjuiAppearanceV6? appearance, DjuiAppearanceV6? previous)
     {
         if (appearance == null) return;
-        if (TryParseColor(appearance.Background, out var background)) control.Background = background;
+        if (TryParseColor(appearance.Background, out var background) && previous?.Background != appearance.Background) control.Background = background;
         if (appearance.CornerRadius is float radius) control.CornerRadius = radius;
         if (appearance.ClipContent is bool clip) control.ClipContent = clip;
         if (appearance.Desaturated is bool desaturated) control.Desaturated = desaturated;
@@ -324,17 +334,18 @@ public static class DjuiTreeBuilderV6
         if (appearance.SlicedEdges is { Length: 4 } edges) control.SlicedEdges = new Thickness(edges[0], edges[1], edges[2], edges[3]);
     }
 
-    private static void ApplyText(Control control, DjuiTextV6? text, string? defaultFont, float sceneScale = 1f)
+    /// <summary>Text / TextColor 为内容态（authored 值未变则保留运行态）；字号/描边随 sceneScale 变化，每次照常应用。</summary>
+    private static void ApplyText(Control control, DjuiTextV6? text, string? defaultFont, float sceneScale, DjuiTextV6? previous)
     {
         if (text == null) return;
         var font = string.IsNullOrEmpty(text.Font) ? defaultFont : text.Font;
-        if (control is Label label) ApplyLabelText(label, text, font, sceneScale);
+        if (control is Label label) ApplyLabelText(label, text, font, sceneScale, previous);
         else if (control is Input input)
         {
-            if (text.Text != null) input.Text = text.Text;
+            if (text.Text != null && previous?.Text != text.Text) input.Text = text.Text;
             if (!string.IsNullOrEmpty(font)) input.Font = font;
             if (text.FontSize is float size) input.FontSize = size * sceneScale;
-            if (TryParseColor(text.TextColor, out var color)) input.TextColor = color;
+            if (TryParseColor(text.TextColor, out var color) && previous?.TextColor != text.TextColor) input.TextColor = color;
             if (text.Bold is bool bold) input.Bold = bold;
         }
         else if (control is Button button && text.Text != null)
@@ -346,18 +357,18 @@ public static class DjuiTreeBuilderV6
                 buttonLabel.FullScreen();
                 buttonLabel.Parent = button;
             }
-            ApplyLabelText(buttonLabel, text, font, sceneScale);
+            ApplyLabelText(buttonLabel, text, font, sceneScale, previous);
         }
     }
 
     // 字号/描边补乘场景画板缩放（sceneScale）：画板子树内引擎只映射控件矩形，非矩形属性需自行缩放，
     // 否则场景页文字相对控件小一倍多（编辑器画布是整组缩放，字号跟随，两边须一致）。
-    private static void ApplyLabelText(Label label, DjuiTextV6 text, string? font, float sceneScale = 1f)
+    private static void ApplyLabelText(Label label, DjuiTextV6 text, string? font, float sceneScale, DjuiTextV6? previous)
     {
-        if (text.Text != null) label.Text = text.Text;
+        if (text.Text != null && previous?.Text != text.Text) label.Text = text.Text;
         if (!string.IsNullOrEmpty(font)) label.Font = font;
         if (text.FontSize is float size) label.FontSize = size * sceneScale;
-        if (TryParseColor(text.TextColor, out var color)) label.TextColor = color;
+        if (TryParseColor(text.TextColor, out var color) && previous?.TextColor != text.TextColor) label.TextColor = color;
         if (text.StrokeSize is float strokeSize) label.StrokeSize = Math.Max(0, strokeSize * sceneScale);
         if (TryParseColor(text.StrokeColor, out var strokeColor)) label.StrokeColor = strokeColor;
         if (text.Bold is bool bold) label.Bold = bold;
@@ -377,10 +388,11 @@ public static class DjuiTreeBuilderV6
         buttonStates.Attach(target, button, appearance?.Image, transform?.Opacity ?? 1f, appearance?.Desaturated ?? false);
     }
 
-    private static void ApplyProgress(Control control, DjuiProgressV6? progress)
+    /// <summary>Value 为内容态（authored 值未变则保留运行态，如业务动态写的进度）；模式与朝向照常应用。</summary>
+    private static void ApplyProgress(Control control, DjuiProgressV6? progress, DjuiProgressV6? previous)
     {
         if (control is not Progress target || progress == null) return;
-        if (progress.Value is float value) target.Value = value;
+        if (progress.Value is float value && previous?.Value != value) target.Value = value;
         if (!string.IsNullOrEmpty(progress.ProgressionMode) && Enum.TryParse<ProgressionMode>(progress.ProgressionMode, out var mode)) target.ProgressionMode = mode;
         if (progress.Rotation is float rotation) target.ProgressRotation = rotation;
     }

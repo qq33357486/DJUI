@@ -167,7 +167,9 @@ public static class DjuiWindowManagerV6
         SingletonInstances[pageId] = id;
         SingletonOpened.Add(id);
         instance.Host.AddToVisualTree();          // 引擎官方注释：对象池复用场景即摘/挂可视树
-        instance.Session.Relayout();              // 隐藏期间可能转屏——重解算布局
+        // 隐藏期间可能转屏——重解算布局。reapplyAuthored：按建树首放口径完整重放 authored 再重放绑定，重开的窗口回到
+        // authored 出发点（运行动态内容由紧随的 OnOpen 重建）；session.Relayout 默认的「保留运行态」口径只用于窗口打开期间的重排
+        instance.Session.Relayout(reapplyAuthored: true);
         _reuseCount++;
         Game.Logger.LogInformation("DJUI v6: 复用窗口 {Page}#{Id}（{Kind}）", pageId, id, hit.Pinned ? "钉住" : "窗口池");
         DjuiTransitionPlayer.PlayWindow(instance, Pages.TryGetValue(pageId, out var page) ? page.Window?.Transition?.Open : null);

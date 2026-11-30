@@ -35,7 +35,8 @@ var label = DjuiWindowManagerV6.GetControl<Label>(instanceId, "toast_text");
 // 5. 事件路由（页面 JSON 中 djui.action 声明的动作名）
 DjuiActionRouter.On("open_inventory", () => { ... });
 
-// 6. 数据绑定（Set 后绑定该 key 的控件自动刷新）
+// 6. 数据绑定（Set 后绑定该 key 的控件自动刷新；先 Set 再 OpenWindow 同样生效，
+//    绑定值不会被转屏/缩放等重排洗回，无需在 OnOpen 里重复灌值）
 DjuiBindingSystem.Set("coin_count", 999);
 
 // 7. 运行时动态禁用（走此方法或 disabled 绑定才会刷新 DJUI 禁用视觉；
@@ -55,6 +56,18 @@ DjuiWindowManagerV6.SetImage(格子控件引用, 品质底图路径);   // 直�
 - 禁用时未配置 `imageDisabled` → 自动兜底：图片灰度 + 整体透明度降为 50%（常量 `DjuiButtonStateV6.DisabledFallbackOpacity`，实测后可调）
 - 动态切换禁用：数据绑定属性 `disabled`（`DjuiBindingSystem.Set("key", bool)`）或 `DjuiButtonState.SetDisabled(control, bool)`
 - 运行时换 normal 底图：`DjuiWindowManagerV6.SetImage(...)`——走 `DjuiButtonStateV6` 状态机通道（`Attach → Update`），hover/pressed/disabled 未配置的态与禁用灰化兜底自动跟随新底图；与 `SetDisabled` 同状态机单点写 visual，互不覆盖
+
+## 重排与运行态（Runtime 0.14.6）
+
+窗口打开期间的**重排**（转屏 / 视口尺寸变化 / 关闭转场中途重开）只重解算几何，不再把整页 authored 字段刷回控件：
+
+- **绑定值免疫重排**：`djui.bindings` 的 `text / visible / disabled / value` 在每次重排后自动重放。「先 `DjuiBindingSystem.Set(...)` 再 `OpenWindow(...)`」是合法写法，不必在 `OnOpen` 里重复灌值，也不必为转屏再做一次延迟刷新。
+- **业务直写的运行态保留**：直接写在控件上的 `Text`、`TextColor`、`Visible`、`Disabled`（含 `DjuiButtonState.SetDisabled`）、`Background`、进度条 `Value`，重排后原样保留。模板实例展开的动态列表（卡片 / 列表行）由控制器直接填值即可，不必为每一项配绑定 key。
+- **authored 值自身变化时才重写**：视口跨过宽屏阈值（基础层 ↔ 宽屏层）时，`responsive.wide.overrides` 覆盖到的字段按新层重新写入；该节点同时有绑定的话，绑定值随后重放、仍然优先。
+- **窗口池复用仍是「回到 authored」**：从池里重开的窗口按建树首放口径重放 JSON 里声明过的 authored 字段，再重放绑定值；业务直写的动态内容照旧在 `OnOpen` 刷新（既有惯例不变）。JSON 未声明 authored 值的属性（如没写 `basic.visible`）不会被写回。
+- 透明度、旋转、圆角等其余属性不在保留范围内，重排时照旧回到 authored 值；需要跨重排保留的图片与染色请走 `SetImage` / `SetTint`（写穿数据模型）。
+
+直接使用 `DjuiLayoutSessionV6` 的业务：`Relayout()` 默认即上述保留口径，`Relayout(reapplyAuthored: true)` 为完整重放 authored（窗口池复用内部即用它）；运行期直接改过 `CurrentPage` 模型的，要用后者才会应用到控件。
 
 ## 运行时换图（SetImage）
 
@@ -230,6 +243,7 @@ DjuiWindowManagerV6.OnDestroy(页, () => { });       // 真正销毁前（极少
 ```
 
 - 打开方法瘦身成「**先存状态字段 → `OpenWindow(页)`**」，刷新逻辑放 `OnOpen`（等价于旧「打开后手动刷新」，二选一即可）
+- 池复用重开时窗口已回到 authored 出发点并重放过绑定值（见「重排与运行态」）；业务直写的动态内容仍在 `OnOpen` 刷新
 - 关闭转场中途重开（`CancelClosing`）不触发任何事件——窗口从未真正关闭
 - **不要跨关闭缓存控件引用**：关闭后重开可能拿到复用旧树或重建新树，一律 `GetSingletonControl` 现查现用
 - 事件回调异常会被隔离并记日志，不会阻断窗口状态机；`GetLifecycleStats()` 返回（建树/复用/销毁）计数，供验收排障
@@ -309,6 +323,7 @@ DjuiWindowManagerV6.OnDestroy(页, () => { });       // 真正销毁前（极少
 | 页面开了但图片不显示 | 图片引用路径不含 `image/djui/` 前缀，或素材未发布到 `ui/image/djui/` | 检查控件 `appearance.image` 与素材发布状态 |
 | 页面拷到了根 AppBundle 仍不生效 | 根 AppBundle 不是消费方（服务端不读页面 JSON） | 只发布到 `ui/AppBundle`；用编辑器发布而非手工拷贝 |
 | 竖屏手机显示了宽屏层内容（宽图/宽屏文案） | 旧版 Runtime 用「长短边比值」判定，竖屏 9:16 比值 1.78 也被判宽屏 | 升级 Runtime ≥ 0.7.9（方向感知判定：物理宽/高 ≥ wideRatio） |
+| 转屏 / 缩放 / 取消关闭后，绑定值或代码里设置的文字、显隐、禁用态、底色、进度值变回页面默认值 | 旧版 Runtime 重排时整页重放 authored 字段，盖掉了绑定值与运行态 | 升级 Runtime ≥ 0.14.6（重排保留运行态，并在末尾重放绑定值） |
 | 文字字体与编辑器画布不一致 | 用了引擎封装格式字体，画布无法解码只能近似 | 改用标准字体文件或系统字体；在 DJUI「字体管理」重新导入 |
 | cover 背景裁切方向不对 | 控件 `appearance.sourceSize` 与素材真实尺寸不符 | 在编辑器右侧属性里修正素材原始尺寸，重新发布 |
 

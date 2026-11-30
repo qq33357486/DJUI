@@ -112,8 +112,9 @@ function shotOutputPath(wsRoot, opt) {
 
 function readStarProjectPath(wsRoot) {
   try {
+    // 键名须与 djui-publish configure 写入的 .djui/publish.json 一致：starProjectPath
     const cfg = JSON.parse(fs.readFileSync(path.join(wsRoot, ...PUBLISH_FILE), 'utf8'))
-    if (cfg.starProject && fs.existsSync(cfg.starProject)) return cfg.starProject
+    if (cfg.starProjectPath && fs.existsSync(cfg.starProjectPath)) return cfg.starProjectPath
   } catch { /* 未配置发布目标 → 无字体可用，走系统回退 */ }
   return null
 }
@@ -236,7 +237,8 @@ function startDataServer(wsRoot, starRoot) {
       return sendJson(200, fonts)
     }
     if (url.pathname === '/fontfile') {
-      const p = url.searchParams.get('path') || ''
+      // 参数名与 scanFonts 拼装的字体地址（/fontfile?p=）一致
+      const p = url.searchParams.get('p') || ''
       const full = safeJoin(starRoot || wsRoot, p)
       if (!full || !starRoot) { res.writeHead(404, { 'Access-Control-Allow-Origin': '*' }); return res.end('not found') }
       return sendFile(full, 'font/otf')

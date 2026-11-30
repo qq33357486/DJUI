@@ -24,7 +24,7 @@ public sealed class DjuiLayoutSessionV6 : IDisposable
     private readonly HashSet<string> _warnedTintOverride = new(StringComparer.Ordinal);
     // Control → 所属会话的进程级弱表：控件 Dispose 后条目自动消失，无泄漏（先例：DjuiButtonStateRegistryV6.States）
     private static readonly ConditionalWeakTable<Control, DjuiLayoutSessionV6> OwnerIndex = new();
-    private Action<DjuiNodeV6, Control, float>? _nodeUpdater;
+    private Action<DjuiNodeV6, DjuiNodeV6?, Control, float>? _nodeUpdater;
     private readonly Action<int, int> _sizeChanged;
     private readonly Action<DisplayOrientations> _orientationChanged;
     private readonly Action<float> _dprChanged;
@@ -158,12 +158,23 @@ public sealed class DjuiLayoutSessionV6 : IDisposable
         return null;
     }
 
-    /// <summary>注册节点字段更新器（relayout 时逐节点回调）。第三参为场景画板累计缩放
-    /// （sceneFrame 子树内 artboard→背景帧的映射比例，画板外恒为 1）——字号/描边等"非矩形属性"需自行补乘。</summary>
-    public void SetNodeUpdater(Action<DjuiNodeV6, Control, float> updater)
+    /// <summary>
+    /// 注册节点字段更新器（relayout 时逐节点回调）。第二参＝上一轮解析视图的同 id 节点，是「authored 值是否变化」的比对基准：
+    /// 字段值相同＝authored 未变，更新器应保留控件上的运行态；为 null＝按首放口径完整应用（reapplyAuthored 重排）。
+    /// 非宽屏态重排前后是同一批节点对象（Resolve 原样返回 _page），此时第二参与第一参同引用。
+    /// 第四参为场景画板累计缩放（sceneFrame 子树内 artboard→背景帧的映射比例，画板外恒为 1）——字号/描边等"非矩形属性"需自行补乘。
+    /// </summary>
+    public void SetNodeUpdater(Action<DjuiNodeV6, DjuiNodeV6?, Control, float> updater)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _nodeUpdater = updater ?? throw new ArgumentNullException(nameof(updater));
+    }
+
+    /// <summary>旧签名：更新器不比对 authored 是否变化，每次重排第二参恒为 null（完整应用口径）。</summary>
+    public void SetNodeUpdater(Action<DjuiNodeV6, Control, float> updater)
+    {
+        ArgumentNullException.ThrowIfNull(updater);
+        SetNodeUpdater((node, _, control, sceneScale) => updater(node, control, sceneScale));
     }
 
     public T? GetControl<T>(string nodeInstanceId) where T : Control
@@ -171,16 +182,28 @@ public sealed class DjuiLayoutSessionV6 : IDisposable
         return _controls.TryGetValue(nodeInstanceId, out var control) ? control as T : null;
     }
 
-    public void Relayout()
+    /// <summary>
+    /// 按当前视口重解算布局并原地应用到控件树。默认保留运行态：业务直接写在控件上的内容态（文本/字色/显隐/禁用/底色/进度值）
+    /// 不回退，仅当该字段的 authored 值相对上一轮解析视图发生变化（典型：视口跨过宽屏阈值，宽屏层覆盖生效或失效）才重新写入。
+    /// reapplyAuthored=true：按建树首放口径完整重放 authored 字段（窗口池复用口径——重开的窗口回到 authored 出发点）。
+    /// </summary>
+    public void Relayout(bool reapplyAuthored = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         // 手动重算已按当前读数解算，作废视口等待（防紧随其后的去抖重排重复算一遍）
         ForgetViewportPending(this);
         BeforeRelayout?.Invoke();
+        var previousPage = CurrentPage;
         CurrentPlan = CreateCurrentPlan();
         CurrentPage = DjuiResponsiveResolverV6.Resolve(_page, CurrentPlan.Wide);
         var nodes = new Dictionary<string, DjuiNodeV6>(StringComparer.Ordinal);
         IndexNodes(CurrentPage.Root, nodes);
+        // authored 是否变化的比对基准（reapplyAuthored 时为 null＝不比对，全部按首放口径写入）：
+        // 宽屏态 CurrentPage 是每次 Resolve 新建的深拷贝，上一轮视图须单独索引；非宽屏态前后同引用，直接复用 nodes
+        Dictionary<string, DjuiNodeV6>? previousNodes;
+        if (reapplyAuthored) previousNodes = null;
+        else if (ReferenceEquals(previousPage, CurrentPage)) previousNodes = nodes;
+        else previousNodes = IndexNodesOf(previousPage);
         var sceneScales = new Dictionary<string, float>();
         var solved = DjuiLayoutSolverV6.SolveV6(CurrentPage, CurrentPlan, sceneScales);
         var parents = new Dictionary<string, string?>(StringComparer.Ordinal);
@@ -193,9 +216,19 @@ public sealed class DjuiLayoutSessionV6 : IDisposable
                 localRect = new DjuiRectV6(rect.X - parentRect.X, rect.Y - parentRect.Y, rect.Width, rect.Height);
             ApplyRect(control, localRect);
             if (_nodeUpdater != null && nodes.TryGetValue(nodeId, out var node))
-                _nodeUpdater(node, control, sceneScales.TryGetValue(nodeId, out var sceneScale) ? sceneScale : 1f);
+            {
+                DjuiNodeV6? previous = previousNodes != null && previousNodes.TryGetValue(nodeId, out var previousNode) ? previousNode : null;
+                _nodeUpdater(node, previous, control, sceneScales.TryGetValue(nodeId, out var sceneScale) ? sceneScale : 1f);
+            }
         }
         AfterRelayout?.Invoke();
+    }
+
+    private static Dictionary<string, DjuiNodeV6> IndexNodesOf(DjuiPageV6 page)
+    {
+        var nodes = new Dictionary<string, DjuiNodeV6>(StringComparer.Ordinal);
+        IndexNodes(page.Root, nodes);
+        return nodes;
     }
 
     private static void IndexNodes(DjuiNodeV6 node, Dictionary<string, DjuiNodeV6> nodes)

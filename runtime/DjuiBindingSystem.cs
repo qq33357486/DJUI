@@ -11,6 +11,7 @@ public static class DjuiBindingSystem
     private sealed class Registration : IDisposable
     {
         public required string Key { get; init; }
+        public required string PropertyName { get; init; }
         public required Control Control { get; init; }
         public required Action<object?> Apply { get; init; }
         public void Dispose()
@@ -20,6 +21,20 @@ public static class DjuiBindingSystem
                 list.Remove(this);
                 if (list.Count == 0) _bindings.Remove(Key);
             }
+        }
+
+        /// <summary>
+        /// relayout 后重放：把绑定键的当前值重新写入控件。重排会重放 authored 字段，而 text/visible/disabled/value
+        /// 绑定值不写会话模型，不重放即被洗回 JSON 默认值。image 绑定跳过——它经 SetImageCore 写穿会话模型，
+        /// 重排重放本身即按新模型铺图，重复刷新只是浪费。
+        /// </summary>
+        public void Replay()
+        {
+            if (!Control.IsValid) { Dispose(); return; }
+            if (string.Equals(PropertyName, "image", StringComparison.Ordinal)) return;
+            if (!_values.TryGetValue(Key, out var value)) return;
+            try { Apply(value); }
+            catch (Exception ex) { Game.Logger.LogWarning(ex, "DJUI: 绑定 {Key} 重放失败", Key); }
         }
     }
 
@@ -41,7 +56,7 @@ public static class DjuiBindingSystem
     {
         var apply = CreateBindingAction(propertyName, control);
         if (apply == null) return EmptyDisposable.Instance;
-        var registration = new Registration { Key = bindingKey, Control = control, Apply = apply };
+        var registration = new Registration { Key = bindingKey, PropertyName = propertyName, Control = control, Apply = apply };
         if (!_bindings.TryGetValue(bindingKey, out var list)) _bindings[bindingKey] = list = new List<Registration>();
         list.Add(registration);
         if (_values.TryGetValue(bindingKey, out var value)) apply(value);
@@ -61,11 +76,21 @@ public static class DjuiBindingSystem
         var apply = CreateBindingAction(propertyName, control,
             string.Equals(propertyName, "image", StringComparison.Ordinal) ? new ImageBindingContext(session, nodeId) : null);
         if (apply == null) return EmptyDisposable.Instance;
-        var registration = new Registration { Key = bindingKey, Control = control, Apply = apply };
+        var registration = new Registration { Key = bindingKey, PropertyName = propertyName, Control = control, Apply = apply };
         if (!_bindings.TryGetValue(bindingKey, out var list)) _bindings[bindingKey] = list = new List<Registration>();
         list.Add(registration);
         if (_values.TryGetValue(bindingKey, out var value)) apply(value);
         return registration;
+    }
+
+    /// <summary>
+    /// relayout 末尾的重放入口（DjuiTreeBuilderV6.Build 挂在 session.AfterRelayout）：重放一棵树已注册的全部绑定。
+    /// 首次建树、窗口池复用、取消关闭、视口变化去抖重排四条路径都经 session.Relayout，故绑定值对四者一律免疫。
+    /// </summary>
+    internal static void Replay(IEnumerable<IDisposable> registrations)
+    {
+        foreach (var registration in registrations)
+            if (registration is Registration typed) typed.Replay();
     }
 
     private static Action<object?>? CreateBindingAction(string propertyName, Control control,

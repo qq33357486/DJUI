@@ -197,6 +197,7 @@ namespace DjuiRuntime
     public static class DjuiBindingSystem
     {
         public static IDisposable RegisterBinding(Control c, string property, string key, string nodeId, DjuiLayoutSessionV6 session) => new Empty();
+        public static void Replay(IEnumerable<IDisposable> registrations) { }
         private sealed class Empty : IDisposable { public void Dispose() { } }
     }
     public static class DjuiTransitionPlayer

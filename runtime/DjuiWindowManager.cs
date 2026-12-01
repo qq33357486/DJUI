@@ -4,6 +4,7 @@
 #if CLIENT
 
 using System.IO;
+using GameCore.Files;
 using System.Text.Json;
 using GameUI.Control;
 using GameUI.Control.Primitive;
@@ -45,7 +46,15 @@ public static class DjuiWindowManager
         _nextWindowOrder = 0;
         DjuiAudioSystem.Initialize();
 
-        if (!Directory.Exists(PagesDir))
+        // GameFiles 没有 Directory.Exists：直接枚举，目录不存在时抛 DirectoryNotFoundException
+        List<string> pageFiles;
+        try
+        {
+            pageFiles = GameFiles.EnumerateFiles(PagesDir)
+                .Where(f => f.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+        catch (DirectoryNotFoundException)
         {
             // 显式报错（原为静默 return，AppBundle 断供会以"页面没开"软故障形式漏过）
             Game.Logger.LogError(
@@ -54,11 +63,11 @@ public static class DjuiWindowManager
             return;
         }
 
-        foreach (var file in Directory.GetFiles(PagesDir, "*.json"))
+        foreach (var file in pageFiles)
         {
             try
             {
-                var json = File.ReadAllText(file);
+                var json = GameFiles.ReadAllText(file);
                 var page = JsonSerializer.Deserialize<DjuiPageJson>(json);
                 if (page != null && !string.IsNullOrEmpty(page.PageId))
                 {
@@ -122,7 +131,7 @@ public static class DjuiWindowManager
 
         // 构建控件树
         var loader = new DjuiUiLoader();
-        loader.LoadPageJson(Path.Combine(PagesDir, $"{pageId}.json"));
+        loader.LoadPageJson($"{PagesDir}/{pageId}.json");
         var root = loader.Build();
         root.FullScreen();
         root.ZIndex = AllocateWindowZIndex(page);

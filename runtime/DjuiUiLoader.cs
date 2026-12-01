@@ -4,6 +4,7 @@
 #if CLIENT
 
 using System.IO;
+using GameCore.Files;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -68,7 +69,7 @@ public class DjuiUiLoader
     /// </summary>
     public DjuiPageJson LoadPageJson(string filePath)
     {
-        var json = File.ReadAllText(filePath);
+        var json = GameFiles.ReadAllText(filePath);
         _page = JsonSerializer.Deserialize<DjuiPageJson>(json)!;
         return _page;
     }
@@ -246,10 +247,11 @@ public class DjuiUiLoader
     {
         try
         {
-            var configPath = Path.Combine("user_files", "djui", "djui_config.json");
-            if (File.Exists(configPath))
+            // 正斜杠逻辑路径：GameFiles 不保证接受系统分隔符
+            const string configPath = "user_files/djui/djui_config.json";
+            if (GameFiles.Exists(configPath))
             {
-                var cfgJson = File.ReadAllText(configPath);
+                var cfgJson = GameFiles.ReadAllText(configPath);
                 using var doc = JsonDocument.Parse(cfgJson);
                 if (doc.RootElement.TryGetProperty("defaultFont", out var fontEl))
                     return fontEl.GetString();

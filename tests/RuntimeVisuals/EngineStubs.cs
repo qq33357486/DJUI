@@ -208,3 +208,20 @@ namespace DjuiRuntime
         public static void Stop(int id) { }
     }
 }
+
+// GameCore.Files.GameFiles 的宿主替身：生产运行时经它读 user_files；本回归在宿主上跑，
+// 工程落在临时 CWD 下，相对路径直接交给 System.IO 即可（语义与 SDK 一致：一层枚举、缺目录抛 DirectoryNotFoundException）。
+namespace GameCore.Files
+{
+    public static class GameFiles
+    {
+        public static IEnumerable<string> EnumerateFiles(string directory) => Directory.EnumerateFiles(directory);
+        public static IEnumerable<string> EnumerateDirectories(string directory) => Directory.EnumerateDirectories(directory);
+        public static bool Exists(string path) => File.Exists(path);
+        public static Stream OpenRead(string path) => File.OpenRead(path);
+        public static byte[] ReadAllBytes(string path) => File.ReadAllBytes(path);
+        public static string ReadAllText(string path) => File.ReadAllText(path);
+        public static void WriteAllBytes(string path, byte[] content) => File.WriteAllBytes(path, content);
+        public static void WriteAllText(string path, string content) => File.WriteAllText(path, content);
+    }
+}

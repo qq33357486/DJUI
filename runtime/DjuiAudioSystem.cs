@@ -3,6 +3,7 @@
 #if CLIENT
 
 using System.IO;
+using GameCore.Files;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using GameCore.ResourceType;
@@ -78,12 +79,12 @@ public static class DjuiAudioSystem
         _sounds.Clear();
         _loaded = true;
 
-        if (!File.Exists(SoundsFile))
+        if (!GameFiles.Exists(SoundsFile))
             return;
 
         try
         {
-            var json = File.ReadAllText(SoundsFile);
+            var json = GameFiles.ReadAllText(SoundsFile);
             var config = JsonSerializer.Deserialize<DjuiSoundConfigJson>(json);
             if (config?.Sounds == null) return;
 

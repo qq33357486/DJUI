@@ -1,5 +1,6 @@
 #if CLIENT
 
+using GameCore.Files;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using GameUI.Control;
@@ -70,7 +71,7 @@ public static class DjuiWindowManagerV6
         ClosingTransitions.Clear();
         _nextInstanceId = 0;
         DjuiAudioSystem.Initialize();
-        if (!File.Exists(ProjectFile)) throw new FileNotFoundException("DJUI v6: 缺少项目配置", ProjectFile);
+        if (!GameFiles.Exists(ProjectFile)) throw new FileNotFoundException("DJUI v6: 缺少项目配置", ProjectFile);
         _project = DeserializeStrict<DjuiProjectV6>(ProjectFile);
         RequireVersion(_project.ProtocolVersion, _project.SchemaVersion, ProjectFile);
         if (_project.Canvas.ReferenceWidth <= 0 || _project.Canvas.ReferenceHeight <= 0) throw new InvalidDataException("DJUI v6: 项目参考尺寸必须大于 0");
@@ -82,8 +83,21 @@ public static class DjuiWindowManagerV6
             _ => throw new InvalidDataException($"DJUI v6: 不支持 Canvas 模式 {_project.Canvas.Mode}"),
         };
         DeviceInfo.PrimaryViewport.SetDesignResolution(_project.Canvas.ReferenceWidth, _project.Canvas.ReferenceHeight, mode);
-        if (!Directory.Exists(PagesDir)) throw new DirectoryNotFoundException($"DJUI v6: 页面目录不存在: {PagesDir}");
-        foreach (var file in Directory.GetFiles(PagesDir, "*.json"))
+        // GameFiles 没有 Directory.Exists：直接枚举，目录不存在时抛 DirectoryNotFoundException
+        List<string> pageFiles;
+        try
+        {
+            // 枚举不保证顺序；排序让页面 ID 重复等报错稳定
+            pageFiles = GameFiles.EnumerateFiles(PagesDir)
+                .Where(f => f.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(f => f, StringComparer.Ordinal)
+                .ToList();
+        }
+        catch (DirectoryNotFoundException)
+        {
+            throw new DirectoryNotFoundException($"DJUI v6: 页面目录不存在: {PagesDir}");
+        }
+        foreach (var file in pageFiles)
         {
             var page = DeserializeStrict<DjuiPageV6>(file);
             RequireVersion(page.ProtocolVersion, page.SchemaVersion, file);
@@ -919,7 +933,7 @@ public static class DjuiWindowManagerV6
 
     private static T DeserializeStrict<T>(string file) where T : class
     {
-        var json = File.ReadAllText(file);
+        var json = GameFiles.ReadAllText(file);
         return JsonSerializer.Deserialize<T>(json, JsonOptions) ?? throw new InvalidDataException($"DJUI v6: JSON 为空: {file}");
     }
 

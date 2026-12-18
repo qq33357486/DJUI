@@ -6,6 +6,7 @@ namespace DjuiRuntime;
 
 public sealed class DjuiTransitionPlayer : IThinker
 {
+    private const float MaxFrameDeltaSec = 0.05f;
     private static readonly List<TransitionAnimation> Animations = new();
     private static DjuiTransitionPlayer? _instance;
     private static int _nextId;
@@ -72,14 +73,17 @@ public sealed class DjuiTransitionPlayer : IThinker
 
     private static void EnsureRegistered()
     {
-        if (_instance != null) return;
-        _instance = new DjuiTransitionPlayer();
-        Game.RegisterThinker(_instance);
+        if (_instance == null)
+        {
+            _instance = new DjuiTransitionPlayer();
+            Game.RegisterThinker(_instance);
+        }
+        _instance.DoesThink = true;
     }
 
     public void Think(int delta)
     {
-        var dt = delta / 1000f;
+        var dt = MathF.Min(MathF.Max(delta, 0) / 1000f, MaxFrameDeltaSec);
         // 完成回调可开/关其他窗口；遍历本帧快照避免回调修改列表后越界或重放。
         var frameAnimations = Animations.ToArray();
         for (var i = frameAnimations.Length - 1; i >= 0; i--)
@@ -90,6 +94,13 @@ public sealed class DjuiTransitionPlayer : IThinker
             {
                 Animations.Remove(animation);
                 animation.Restore();
+                continue;
+            }
+
+            if (animation.JustStarted)
+            {
+                // 首帧跳过开窗建树与贴图上传产生的长 delta，从进度 0 平滑起播。
+                animation.JustStarted = false;
                 continue;
             }
 
@@ -104,6 +115,8 @@ public sealed class DjuiTransitionPlayer : IThinker
                 animation.OnComplete?.Invoke();
             }
         }
+
+        if (Animations.Count == 0) DoesThink = false;
     }
 
     private sealed class TransitionAnimation
@@ -130,6 +143,7 @@ public sealed class DjuiTransitionPlayer : IThinker
         public DjuiTransitionSnapshot Snapshot { get; }
         public Action? OnComplete { get; }
         public float Elapsed { get; set; }
+        public bool JustStarted { get; set; } = true;
         private DjuiWindowTransitionV6? WindowTarget { get; }
 
         public void Apply(float progress)

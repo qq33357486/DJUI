@@ -15,6 +15,7 @@ internal sealed class DjuiWindowTransitionV6 : IDisposable
     private readonly DjuiTreeInstanceV6 _instance;
     private readonly DjuiTransitionPreset _preset;
     private readonly Dictionary<Control, Geometry> _content = new();
+    private readonly HashSet<Control> _fixedControls = new();
     private DjuiTransitionSnapshot _root;
     private float _progress;
 
@@ -23,8 +24,17 @@ internal sealed class DjuiWindowTransitionV6 : IDisposable
         _instance = instance;
         _preset = preset;
         _root = Snapshot(instance.Root);
+        RebuildFixedControls();
         instance.Session.BeforeRelayout += BeforeRelayout;
         instance.Session.AfterRelayout += AfterRelayout;
+    }
+
+    private void RebuildFixedControls()
+    {
+        _fixedControls.Clear();
+        foreach (var node in _instance.Session.CurrentPage.Root.Children)
+            if (IsFixedLayer(node) && _instance.Session.GetControl<Control>(node.Id) is { } fixedControl)
+                _fixedControls.Add(fixedControl);
     }
 
     internal static DjuiTransitionSnapshot Snapshot(Control control)
@@ -45,15 +55,11 @@ internal sealed class DjuiWindowTransitionV6 : IDisposable
     {
         _progress = progress;
         var root = _instance.Root;
-        var fixedControls = new HashSet<Control>();
-        foreach (var node in _instance.Session.CurrentPage.Root.Children)
-            if (IsFixedLayer(node) && _instance.Session.GetControl<Control>(node.Id) is { } fixedControl)
-                fixedControls.Add(fixedControl);
 
         // 保留新增的根层克隆/业务子树，且从不接管它们的 Visible/Opacity。
         foreach (var child in root.Children ?? Array.Empty<Control>())
         {
-            if (!child.IsValid || fixedControls.Contains(child)) continue;
+            if (!child.IsValid || _fixedControls.Contains(child)) continue;
             if (!_content.ContainsKey(child)) _content.Add(child, new Geometry(child));
         }
         _preset.Apply(root, progress, _root);
@@ -72,10 +78,11 @@ internal sealed class DjuiWindowTransitionV6 : IDisposable
 
     private void RestoreRootGeometry()
     {
-        if (!_instance.Root.IsValid) return;
-        _instance.Root.Scale = _root.Scale;
-        _instance.Root.Margin = _root.Margin;
-        _instance.Root.Position = _root.Position;
+        var root = _instance.Root;
+        if (!root.IsValid) return;
+        if (root.Scale != _root.Scale) root.Scale = _root.Scale;
+        if (root.Margin != _root.Margin) root.Margin = _root.Margin;
+        if (root.Position != _root.Position) root.Position = _root.Position;
     }
 
     private void BeforeRelayout()
@@ -87,6 +94,7 @@ internal sealed class DjuiWindowTransitionV6 : IDisposable
     private void AfterRelayout()
     {
         _root = Snapshot(_instance.Root);
+        RebuildFixedControls();
         Apply(_progress);
     }
 

@@ -27,6 +27,20 @@ internal sealed class DjuiImageVisualLayerV6 : IDisposable, IThinker
         public DjuiAppearanceV6? Appearance { get; set; }
         public float LastWidth { get; set; } = float.NaN;
         public float LastHeight { get; set; } = float.NaN;
+        public bool HasApplied { get; set; }
+        public string? LastImageTint { get; set; }
+        public bool LastFlipX { get; set; }
+        public bool LastFlipY { get; set; }
+        public float LastEdgeL { get; set; }
+        public float LastEdgeT { get; set; }
+        public float LastEdgeR { get; set; }
+        public float LastEdgeB { get; set; }
+        public bool LastClipContent { get; set; }
+        public bool HasGeometry { get; set; }
+        public float LastRectX { get; set; }
+        public float LastRectY { get; set; }
+        public float LastRectW { get; set; }
+        public float LastRectH { get; set; }
     }
 
     public void Apply(string nodeId, Control authored, DjuiAppearanceV6? appearance)
@@ -40,7 +54,7 @@ internal sealed class DjuiImageVisualLayerV6 : IDisposable, IThinker
         }
 
         // The authored control remains layout/control only; rendering lives in one persistent static child.
-        authored.Image = "";
+        if (!string.IsNullOrEmpty(authored.Image)) authored.Image = "";
         if (!_visuals.TryGetValue(authored, out var state))
         {
             var created = new Panel { Name = ReservedNamePrefix + nodeId, IsStatic = true };
@@ -51,24 +65,57 @@ internal sealed class DjuiImageVisualLayerV6 : IDisposable, IThinker
         state.Appearance = appearance;
         var visual = state.Visual;
 
-        visual.Image = image;
-        visual.Desaturated = appearance?.Desaturated ?? false;
+        var desaturated = appearance?.Desaturated ?? false;
+        if (!state.HasApplied || !string.Equals(visual.Image, image, StringComparison.Ordinal))
+            visual.Image = image;
+        if (!state.HasApplied || visual.Desaturated != desaturated)
+            visual.Desaturated = desaturated;
         // 图片染色：引擎乘算 tint 只发生在同一 Control 的 Background×Image 之间（跨控件不作用，
         // 1003 探针实测），必须写在画图的 visual 子层上而不是宿主。空/非法＝撤销染色。
-        visual.Background = DjuiTreeBuilderV6.TryParseColor(appearance?.ImageTint, out var tintColor)
-            ? tintColor
-            : null;
-        visual.ImageFlipX = appearance?.ImageFlipX ?? false;
-        visual.ImageFlipY = appearance?.ImageFlipY ?? false;
+        var tint = appearance?.ImageTint;
+        if (!state.HasApplied || !string.Equals(state.LastImageTint, tint, StringComparison.Ordinal))
+        {
+            visual.Background = DjuiTreeBuilderV6.TryParseColor(tint, out var tintColor)
+                ? tintColor
+                : null;
+            state.LastImageTint = tint;
+        }
+        var flipX = appearance?.ImageFlipX ?? false;
+        var flipY = appearance?.ImageFlipY ?? false;
+        if (!state.HasApplied || state.LastFlipX != flipX)
+        {
+            visual.ImageFlipX = flipX;
+            state.LastFlipX = flipX;
+        }
+        if (!state.HasApplied || state.LastFlipY != flipY)
+        {
+            visual.ImageFlipY = flipY;
+            state.LastFlipY = flipY;
+        }
         // 图片实际绘制在 visual 子节点；九宫格边距也必须落在该节点，
         // 不能只设置宿主 authored（宿主自身 Image 已被清空）。
-        visual.SlicedEdges = appearance?.SlicedEdges is { Length: 4 } edges
-            ? new Thickness(edges[0], edges[1], edges[2], edges[3])
-            : new Thickness(0, 0, 0, 0);
+        var el = appearance?.SlicedEdges is { Length: 4 } edges ? edges[0] : 0f;
+        var et = appearance?.SlicedEdges is { Length: 4 } ? appearance.SlicedEdges[1] : 0f;
+        var er = appearance?.SlicedEdges is { Length: 4 } ? appearance.SlicedEdges[2] : 0f;
+        var eb = appearance?.SlicedEdges is { Length: 4 } ? appearance.SlicedEdges[3] : 0f;
+        if (!state.HasApplied || state.LastEdgeL != el || state.LastEdgeT != et || state.LastEdgeR != er || state.LastEdgeB != eb)
+        {
+            visual.SlicedEdges = new Thickness(el, et, er, eb);
+            state.LastEdgeL = el;
+            state.LastEdgeT = et;
+            state.LastEdgeR = er;
+            state.LastEdgeB = eb;
+        }
 
         // cover/圆角需要宿主裁剪；尺寸同步只更新矩形，不回退业务后续设置的裁剪属性。
-        authored.ClipContent = string.Equals(appearance?.ImageFit, "cover", StringComparison.Ordinal)
+        var clipContent = string.Equals(appearance?.ImageFit, "cover", StringComparison.Ordinal)
             || (appearance?.CornerRadius ?? 0f) > 0f || (appearance?.ClipContent ?? false);
+        if (!state.HasApplied || state.LastClipContent != clipContent)
+        {
+            authored.ClipContent = clipContent;
+            state.LastClipContent = clipContent;
+        }
+        state.HasApplied = true;
 
         RefreshGeometry(authored);
     }
@@ -108,6 +155,17 @@ internal sealed class DjuiImageVisualLayerV6 : IDisposable, IThinker
             Game.Logger.LogWarning("DJUI v6: node {NodeId} uses imageFit={ImageFit} without positive appearance.sourceSize; falling back to stretch because StarEngine does not expose synchronous intrinsic texture dimensions.", state.NodeId, fit);
         }
 
+        if (state.HasGeometry
+            && state.LastRectX == x
+            && state.LastRectY == y
+            && state.LastRectW == width
+            && state.LastRectH == height)
+            return;
+        state.HasGeometry = true;
+        state.LastRectX = x;
+        state.LastRectY = y;
+        state.LastRectW = width;
+        state.LastRectH = height;
         DjuiLayoutSessionV6.ApplyRect(visual, new DjuiRectV6(x, y, width, height));
     }
 

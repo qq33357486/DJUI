@@ -39,13 +39,10 @@ public static class DjuiTransitionRegistry
         {
             var p = Math.Clamp(progress, 0f, 1f);
             var targetScale = GetTargetScale(snapshot);
-            var overshootScale = targetScale * 1.06f;
-            var startScale = targetScale * 0.85f;
+            var startScale = targetScale * 0.86f;
 
             ctrl.Opacity = GetTargetOpacity(snapshot) * EaseOutQuad(p);
-            ctrl.Scale = p < 0.62f
-                ? Lerp(startScale, overshootScale, EaseOutCubic(p / 0.62f))
-                : Lerp(overshootScale, targetScale, EaseOutCubic((p - 0.62f) / 0.38f));
+            ctrl.Scale = startScale + (targetScale - startScale) * EaseOutBack(p, 3.2f);
         }, coordinateWindowContent: true));
 
         Register("pop_out", new DjuiTransitionPreset(0.16f, static (ctrl, progress, snapshot) =>
@@ -140,6 +137,12 @@ public static class DjuiTransitionRegistry
     {
         var t = Math.Clamp(value, 0f, 1f);
         return t * t * t;
+    }
+
+    private static float EaseOutBack(float value, float overshoot)
+    {
+        var t = Math.Clamp(value, 0f, 1f) - 1f;
+        return 1f + (overshoot + 1f) * t * t * t + overshoot * t * t;
     }
 }
 

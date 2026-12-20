@@ -76,10 +76,9 @@ DJUI 的音效只引用 StarEngine 数编里已经创建好的 `GameDataSound`�
 
 ```text
 UI 工作区/成品素材/*        -> StarEngine 工程/ui/image/djui/*
-UI 工作区/.djui/layout/pages/* -> StarEngine 工程/ui/djui/pages/*
-UI 工作区/.djui/layout/pages/* -> StarEngine 工程/ui/AppBundle/user_files/djui/pages/*
-UI 工作区/.djui/layout/project.json -> StarEngine 工程/ui/djui/project.json 与 ui/AppBundle/user_files/djui/project.json
-UI 工作区/.djui/layout/sounds.json -> StarEngine 工程/ui/djui/sounds.json 与 ui/AppBundle/user_files/djui/sounds.json
+UI 工作区/.djui/layout/pages/* -> StarEngine 工程/ui/AppBundle/user_files/djui/pages/*（紧凑 JSON）
+UI 工作区/.djui/layout/project.json -> StarEngine 工程/ui/AppBundle/user_files/djui/project.json（紧凑 JSON）
+UI 工作区/.djui/layout/sounds.json -> StarEngine 工程/ui/AppBundle/user_files/djui/sounds.json（紧凑 JSON）
 ```
 
 发布前请关闭正在占用资源的游戏进程，避免 Windows 文件锁导致复制失败。

@@ -8,7 +8,7 @@
 | 资源 | 唯一写入方（DJUI「发布」） | Runtime 读取路径 | 说明 |
 |---|---|---|---|
 | 项目配置 | `ui/AppBundle/user_files/djui/project.json` | `user_files/djui/project.json` | v6 Canvas、宽屏阈值和默认字体的唯一运行配置 |
-| 页面 JSON | `ui/AppBundle/user_files/djui/pages/` | 相对路径 `user_files/djui/pages`（客户端进程 CWD=`ui/`） | **服务端不消费页面 JSON**（Runtime 全部 `#if CLIENT`），根 AppBundle 无需发布 djui 资源。编辑源在 UI 工作区 `.djui/layout/pages/`，星火工程的 `ui/djui` 是发布镜像，运行不读 |
+| 页面 JSON | `ui/AppBundle/user_files/djui/pages/` | 相对路径 `user_files/djui/pages`（客户端进程 CWD=`ui/`） | **服务端不消费页面 JSON**（Runtime 全部 `#if CLIENT`），根 AppBundle 无需发布 djui 资源。编辑源在 UI 工作区 `.djui/layout/pages/`，仅发布紧凑 JSON 到 `ui/AppBundle/user_files/djui/`，不再双写旧版 `ui/djui/` 镜像（发布成功后自动清理残留旧镜像） |
 | 音效配置 | `ui/AppBundle/user_files/djui/sounds.json` | `user_files/djui/sounds.json` | 同上，仅客户端 |
 | 图片素材 | `ui/image/djui/` | 引擎直读（`image/djui/...` 相对 `ui/` 根），不进 AppBundle | 控件 `appearance.image` 写 `image/djui/...` |
 

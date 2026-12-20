@@ -1,6 +1,6 @@
 // AGENTS.md 模板（从后端移植，前端唯一权威定义）
 
-export const AGENTS_VERSION = '0.8.2'
+export const AGENTS_VERSION = '0.8.3'
 
 export const AGENTS_VERSION_TAG_PREFIX = '<!-- DJUI-AGENTS-VERSION:'
 export const AGENTS_VERSION_TAG_SUFFIX = ' -->'
@@ -378,7 +378,7 @@ node .\\脚本区\\djui-shot.mjs <页面ID> [--scale 2] [--variant base|wide] [-
 
 ## 七、发布行为
 
-- 发布会将工作区 \`.djui/layout/\` 的项目配置、页面和音效镜像到星火工程；游戏工程内副本不是编辑源
+- 发布会将工作区 \`.djui/layout/\` 的项目配置、页面和音效以紧凑 JSON 写入星火工程 \`ui/AppBundle/user_files/djui/\`（不再双写旧版 \`ui/djui/\` 镜像，并在确认工作区编辑源存在且发布成功后自动清理残留的旧镜像文件）
 - 发布会**完整覆盖** \`ui/image/djui/\` 下同名素材文件
 - 子目录结构原样保留：\`成品素材/icons/abc.png\` → \`ui/image/djui/icons/abc.png\`
 - \`原始素材/\` \`临时文件/\` \`脚本区/\` **不会**被发布

@@ -71,6 +71,7 @@ export interface PublishCoreResult {
   copiedClientPages?: string[]
   copiedSoundsConfig?: boolean
   copiedConfig?: boolean
+  cleanedLegacyFiles?: number
   /** 本次补进星火工程的 shader 头（相对 res/Shaders/BLGL）；已存在的不动 */
   installedShaderHeaders?: string[]
   warnings?: string[]
@@ -104,6 +105,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function jsonEquals(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
+}
+
+function minifyJsonText(raw: string): string {
+  return JSON.stringify(JSON.parse(raw.replace(/^\uFEFF/, '')))
 }
 
 async function walkFiles(store: PublishStore, path: string): Promise<string[]> {
@@ -382,6 +387,69 @@ export async function migrateLegacyLayoutCore(workspace: PublishStore, star: Pub
   return { migrated: true, pages, sounds }
 }
 
+export async function cleanupLegacyStarLayoutCore(
+  workspace: PublishStore,
+  star: PublishStore,
+): Promise<{ removedFiles: number; removedDir: boolean; skippedUnknown: string[] }> {
+  // 第一道安全闸：未确认工作区已有编辑源之前，绝不删星火工程的旧 ui/djui/
+  if (!(await workspace.fileExists(PROJECT_FILE))) {
+    return { removedFiles: 0, removedDir: false, skippedUnknown: [] }
+  }
+  if (!(await star.dirExists(STAR_LAYOUT_DIR))) {
+    return { removedFiles: 0, removedDir: false, skippedUnknown: [] }
+  }
+
+  let removedFiles = 0
+  const skippedUnknown: string[] = []
+
+  if (await star.fileExists(STAR_PROJECT_FILE)) {
+    await star.remove(STAR_PROJECT_FILE)
+    removedFiles++
+  }
+  if (await star.fileExists(STAR_SOUNDS_FILE)) {
+    await star.remove(STAR_SOUNDS_FILE)
+    removedFiles++
+  }
+
+  const cleanupPagesDir = async (dir: string): Promise<void> => {
+    for (const entry of await star.listEntries(dir)) {
+      const childPath = joinPath(dir, entry.name)
+      if (entry.kind === 'directory') {
+        await cleanupPagesDir(childPath)
+        if ((await star.listEntries(childPath)).length === 0) {
+          await star.remove(childPath, true)
+        }
+      } else if (entry.name.toLowerCase().endsWith('.json')) {
+        await star.remove(childPath)
+        removedFiles++
+      } else {
+        skippedUnknown.push(childPath)
+      }
+    }
+  }
+
+  if (await star.dirExists(STAR_PAGES_DIR)) {
+    await cleanupPagesDir(STAR_PAGES_DIR)
+    if ((await star.listEntries(STAR_PAGES_DIR)).length === 0) {
+      await star.remove(STAR_PAGES_DIR, true)
+    }
+  }
+
+  let removedDir = false
+  const remaining = await star.listEntries(STAR_LAYOUT_DIR)
+  if (remaining.length === 0) {
+    await star.remove(STAR_LAYOUT_DIR, true)
+    removedDir = true
+  } else {
+    for (const entry of remaining) {
+      const childPath = joinPath(STAR_LAYOUT_DIR, entry.name)
+      if (childPath !== STAR_PAGES_DIR) skippedUnknown.push(childPath)
+    }
+  }
+
+  return { removedFiles, removedDir, skippedUnknown }
+}
+
 export async function checkRuntimeCore(star: PublishStore): Promise<RuntimeStatusCore> {
   const runtimeDir = 'src/DjuiRuntime'
   if (!(await star.dirExists(runtimeDir))) return { status: 'missing', message: '未安装 Runtime' }
@@ -480,34 +548,37 @@ export async function publishCore(workspace: PublishStore, star: PublishStore): 
   await star.writeJson(MANIFEST_PATH, { files: await collectFingerprints(workspace, '成品素材') })
 
   const warnings: string[] = []
-  const serverPages = await mirrorDirectory(workspace, PAGES_DIR, star, STAR_PAGES_DIR)
   const sliceMeta = await getSliceMeta(workspace)
   const clientPagesExisted = await star.dirExists(CLIENT_PAGES_DIR)
   const clientPages = await mirrorDirectory(workspace, PAGES_DIR, star, CLIENT_PAGES_DIR, async (file, _relative, bytes) => {
     if (!file.toLowerCase().endsWith('.json')) return bytes
     const page = JSON.parse(new TextDecoder().decode(bytes))
-    return new TextEncoder().encode(JSON.stringify(createRuntimePageSnapshot(page, sliceMeta), null, 2))
+    return new TextEncoder().encode(JSON.stringify(createRuntimePageSnapshot(page, sliceMeta)))
   })
   if (!clientPagesExisted) warnings.push(`目录 ${CLIENT_PAGES_DIR} 原本不存在，已自动创建（若这不是星火工程结构请检查）`)
-  await star.writeText(STAR_PROJECT_FILE, projectData)
-  await star.writeText(CLIENT_DJUI_DIR + '/project.json', projectData)
+  await star.writeText(CLIENT_DJUI_DIR + '/project.json', minifyJsonText(projectData))
   let copiedSoundsConfig = false
   const sounds = await workspace.readText(SOUNDS_FILE)
   if (sounds) {
-    await star.writeText(STAR_SOUNDS_FILE, sounds)
-    await star.writeText(CLIENT_DJUI_DIR + '/sounds.json', sounds)
+    await star.writeText(CLIENT_DJUI_DIR + '/sounds.json', minifyJsonText(sounds))
     copiedSoundsConfig = true
+  }
+  // 必须先确认运行时目录全部写入成功，再安全清理残留的旧版 ui/djui/ 镜像
+  const legacyCleanup = await cleanupLegacyStarLayoutCore(workspace, star)
+  if (legacyCleanup.skippedUnknown.length > 0) {
+    warnings.push(`星火工程旧目录 ${STAR_LAYOUT_DIR} 中存在非 DJUI 托管文件，已保留未删除：${legacyCleanup.skippedUnknown.join('、')}`)
   }
   const installedShaderHeaders = await ensureShaderHeadersCore(star)
   if (installedShaderHeaders.length) warnings.push(`已补充特效 shader 依赖的头文件 ${installedShaderHeaders.length} 个到 ${SHADER_HEADERS_DIR}（已有的不覆盖）`)
   warnings.push(...validation.warnings)
+  const cleanupNote = legacyCleanup.removedFiles > 0 ? `；已自动清理旧版镜像 ${STAR_LAYOUT_DIR}（${legacyCleanup.removedFiles} 个文件）` : ''
   return {
     ok: true,
     installedShaderHeaders,
-    copiedAssets: new Array(assets.total).fill(''), copiedPages: new Array(serverPages.total).fill(''), copiedClientPages: new Array(clientPages.total).fill(''),
-    copiedSoundsConfig, copiedConfig: true, warnings,
+    copiedAssets: new Array(assets.total).fill(''), copiedPages: new Array(clientPages.total).fill(''), copiedClientPages: new Array(clientPages.total).fill(''),
+    copiedSoundsConfig, copiedConfig: true, cleanedLegacyFiles: legacyCleanup.removedFiles, warnings,
     targetDir: IMAGE_TARGET_DIR,
     targetDirs: { images: IMAGE_TARGET_DIR, clientPages: CLIENT_PAGES_DIR, clientSounds: copiedSoundsConfig ? CLIENT_DJUI_DIR + '/sounds.json' : undefined },
-    message: `发布完成：素材 ${assets.copied} 复制 / ${assets.skipped} 未变跳过 / ${assets.removed} 清理`,
+    message: `发布完成：素材 ${assets.copied} 复制 / ${assets.skipped} 未变跳过 / ${assets.removed} 清理${cleanupNote}`,
   }
 }

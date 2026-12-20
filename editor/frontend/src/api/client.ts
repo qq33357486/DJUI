@@ -103,6 +103,7 @@ export interface PublishResult {
   copiedServerPages?: string[]
   copiedSoundsConfig?: boolean
   copiedConfig?: boolean
+  cleanedLegacyFiles?: number
   warnings?: string[]
   soundBindingSummary?: {
     soundCount: number
@@ -226,10 +227,6 @@ function persistPageReferenceMeta(): Promise<void> {
   pageReferenceSaveQueue = pageReferenceSaveQueue.catch(() => {}).then(write)
   return pageReferenceSaveQueue
 }
-const STAR_LAYOUT_DIR = 'ui/djui'
-const STAR_PROJECT_FILE_V6 = STAR_LAYOUT_DIR + '/project.json'
-const STAR_PAGES_DIR = STAR_LAYOUT_DIR + '/pages'
-const STAR_SOUNDS_FILE_V6 = STAR_LAYOUT_DIR + '/sounds.json'
 let activeProjectFileV6: ProjectFileV6 | null = null
 
 export type ProjectFileLoadResult =

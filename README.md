@@ -37,7 +37,7 @@ DJUI 适合用来做静态页面、通用弹窗、背包格子、奖励列表、
 ![DJUI 首次配置流程](docs/images/djui-setup-flow.svg)
 
 1. **选择星火 2.0 项目工程**
-   选择 StarEngine 2.0 项目的根目录。DJUI 会在这里安装或升级 `src/DjuiRuntime/`，并保存页面 JSON 到 `ui/djui/pages/`。
+   选择 StarEngine 2.0 项目的根目录。DJUI 会在这里安装或升级 `src/DjuiRuntime/`，并在发布时写入紧凑运行时配置到 `ui/AppBundle/user_files/djui/`。
 
 2. **选择 UI 工程目录**
    选择一个独立目录作为 UI 工作区。这个目录会保存原始素材、成品素材、待审核素材、脚本区、`AGENTS.md` 等内容。它不是临时缓存，请像对待项目资源一样保存和备份。
@@ -87,7 +87,7 @@ AI 生图、切图和素材加工都先放在 UI 工程里做。最终确认可�
 点击 DJUI 顶部菜单的发布功能后，会同步：
 
 - `成品素材/` 到星火工程的 `ui/image/djui/`
-- 页面 JSON 到 `ui/djui/pages/` 与运行时读取的 `ui/AppBundle/user_files/djui/pages/`
+- 页面 JSON 以紧凑格式发布到运行时读取的 `ui/AppBundle/user_files/djui/pages/`（不再双写旧版 `ui/djui/` 镜像，旧镜像会在安全发布后自动清理）
 - 声音配置到 `ui/AppBundle/user_files/djui/sounds.json`
 
 游戏启动时初始化 Runtime：

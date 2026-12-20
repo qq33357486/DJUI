@@ -6,13 +6,12 @@ namespace DjuiRuntime;
 public static class DjuiTemplateExpanderV6
 {
     public const int MaxTemplateDepth = 32;
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = false };
 
     public static DjuiPageV6 Expand(DjuiPageV6 window, IReadOnlyDictionary<string, DjuiPageV6> pages)
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(pages);
-        var result = Clone(window);
+        var result = DjuiDeepCloneV6.Page(window);
         var pageStack = new List<string> { window.PageId };
         ExpandChildren(result.Root, "", pages, pageStack, 0);
         return result;
@@ -40,7 +39,9 @@ public static class DjuiTemplateExpanderV6
             if (template.LocalSize == null || template.LocalSize.Width <= 0 || template.LocalSize.Height <= 0) throw new InvalidDataException($"DJUI v6: template '{template.PageId}' has invalid localSize");
             if (pageStack.Contains(template.PageId, StringComparer.Ordinal)) throw new InvalidDataException($"DJUI v6: template cycle: {string.Join(" -> ", pageStack)} -> {template.PageId}");
 
-            var children = template.Root.Children.Select(child => Clone(child)).ToList();
+            var srcChildren = template.Root.Children;
+            var children = new List<DjuiNodeV6>(srcChildren.Count);
+            for (var c = 0; c < srcChildren.Count; c++) children.Add(DjuiDeepCloneV6.Node(srcChildren[c]));
             ApplyOverrides(children, node.TemplateOverrides, node.Id);
             node.StarType = "Panel";
             node.TemplateLocalSize = new DjuiSizeV6 { Width = template.LocalSize.Width, Height = template.LocalSize.Height };
@@ -78,5 +79,4 @@ public static class DjuiTemplateExpanderV6
         if (id.Contains('/')) throw new InvalidDataException($"DJUI v6: authored node ID cannot contain '/': {id}");
         return string.IsNullOrEmpty(scope) ? id : scope + "/" + id;
     }
-    private static T Clone<T>(T source) where T : class => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(source, JsonOptions), JsonOptions) ?? throw new InvalidDataException("DJUI v6: template clone failed");
 }

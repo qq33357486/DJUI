@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace DjuiRuntime;
@@ -12,6 +13,7 @@ public readonly struct DjuiRectV6
     public DjuiRectV6(float x, float y, float width, float height) { X = x; Y = y; Width = width; Height = height; }
 }
 
+[JsonConverter(typeof(DjuiInsetsV6Converter))]
 public struct DjuiInsetsV6
 {
     [JsonPropertyName("left")] public float Left { get; set; }
@@ -19,6 +21,57 @@ public struct DjuiInsetsV6
     [JsonPropertyName("right")] public float Right { get; set; }
     [JsonPropertyName("bottom")] public float Bottom { get; set; }
     public DjuiInsetsV6(float left, float top, float right, float bottom) { Left = left; Top = top; Right = right; Bottom = bottom; }
+}
+
+/// <summary>
+/// Custom converter for <see cref="DjuiInsetsV6"/> to avoid Unsafe.Unbox in System.Text.Json
+/// source-generated setters for mutable structs while preserving existing { get; set; } API.
+/// </summary>
+public sealed class DjuiInsetsV6Converter : JsonConverter<DjuiInsetsV6>
+{
+    public override DjuiInsetsV6 Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.StartObject)
+            throw new JsonException($"DJUI v6: DjuiInsetsV6 应为对象，实际为 {reader.TokenType}");
+
+        float left = 0f, top = 0f, right = 0f, bottom = 0f;
+        var comparison = options.PropertyNameCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var disallowUnmapped = options.UnmappedMemberHandling == JsonUnmappedMemberHandling.Disallow;
+
+        while (reader.Read())
+        {
+            if (reader.TokenType == JsonTokenType.EndObject)
+                return new DjuiInsetsV6(left, top, right, bottom);
+
+            if (reader.TokenType != JsonTokenType.PropertyName)
+                throw new JsonException($"DJUI v6: DjuiInsetsV6 期望属性名，实际为 {reader.TokenType}");
+
+            var propName = reader.GetString();
+            if (!reader.Read())
+                throw new JsonException("DJUI v6: DjuiInsetsV6 JSON 意外结束");
+
+            if (string.Equals(propName, "left", comparison)) left = reader.GetSingle();
+            else if (string.Equals(propName, "top", comparison)) top = reader.GetSingle();
+            else if (string.Equals(propName, "right", comparison)) right = reader.GetSingle();
+            else if (string.Equals(propName, "bottom", comparison)) bottom = reader.GetSingle();
+            else if (disallowUnmapped)
+                throw new JsonException($"DJUI v6: DjuiInsetsV6 包含未知属性 '{propName}'");
+            else
+                reader.Skip();
+        }
+
+        throw new JsonException("DJUI v6: DjuiInsetsV6 对象未闭合");
+    }
+
+    public override void Write(Utf8JsonWriter writer, DjuiInsetsV6 value, JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        writer.WriteNumber("left", value.Left);
+        writer.WriteNumber("top", value.Top);
+        writer.WriteNumber("right", value.Right);
+        writer.WriteNumber("bottom", value.Bottom);
+        writer.WriteEndObject();
+    }
 }
 
 public sealed class DjuiCanvasPlanV6

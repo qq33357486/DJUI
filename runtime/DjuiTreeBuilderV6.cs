@@ -1,7 +1,6 @@
 // DJUI Runtime - focused protocol v6 persistent authored-tree builder
 #if CLIENT
 
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Runtime.CompilerServices;
 using GameUI.Control;
@@ -182,28 +181,25 @@ public static class DjuiTreeBuilderV6
     }
 
     /// <summary>
-    /// CloneControl 构建核心：JSON 克隆源子树 → 全树 id 加防冲突后缀 → 逐节点走同一构建管线
+    /// CloneControl 构建核心：深拷贝源子树 → 全树 id 加防冲突后缀 → 逐节点走同一构建管线
     /// （不绑 action/音效/数据绑定——克隆体无行为，如同 new）→ 按源子树解算矩形 ApplyRect
     /// （局部矩形，克隆体初始与源完全重叠，父级/位置归调用方）。
     /// 克隆节点以新 id 登记进布局会话：不参与 relayout，但树销毁时 ClearBehaviors/特效清理覆盖克隆体（R5 同款竞态防护）。
     /// </summary>
     internal static Control BuildClone(DjuiNodeV6 source, DjuiLayoutSessionV6 session, string? defaultFont, DjuiImageVisualLayerV6 imageVisuals, DjuiProgressVisualLayerV6 progressVisuals, DjuiBorderVisualLayerV6 borderVisuals, DjuiButtonStateRegistryV6 buttonStates, string idSuffix, IReadOnlyDictionary<string, DjuiRectV6> solved, IReadOnlyDictionary<string, float>? sceneScales = null)
     {
-        var node = JsonSerializer.Deserialize<DjuiNodeV6>(JsonSerializer.Serialize(source, CloneJsonOptions), CloneJsonOptions)
-            ?? throw new InvalidOperationException("DJUI v6: clone JSON round-trip failed");
+        var node = DjuiDeepCloneV6.Node(source);
         ApplyCloneIds(node, idSuffix);
         return BuildCloneNode(node, source, session, defaultFont, imageVisuals, progressVisuals, borderVisuals, buttonStates, solved, sceneScales, null);
     }
 
-    // 克隆节点弱表：克隆 node 树本是 JSON round-trip 的用完即弃产物，存弱表后 SetImage(Control)
+    // 克隆节点弱表：克隆 node 树本是用完即弃产物，存弱表后 SetImage(Control)
     // 可取到完整 appearance 排版参数（克隆体不参与 relayout，node 无失效问题；控件销毁后条目自清）
     private static readonly ConditionalWeakTable<Control, DjuiNodeV6> CloneNodeIndex = new();
 
     /// <summary>按克隆控件引用取回其节点模型（非克隆体返回 null）。</summary>
     internal static DjuiNodeV6? FindCloneNode(Control control)
         => CloneNodeIndex.TryGetValue(control, out var node) ? node : null;
-
-    private static readonly JsonSerializerOptions CloneJsonOptions = new();
 
     private static void ApplyCloneIds(DjuiNodeV6 node, string idSuffix)
     {

@@ -7,7 +7,10 @@
 
 #if CLIENT
 
+using System.Collections;
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
 using GameUI.Control;
 using GameUI.Debug;
 
@@ -133,6 +136,268 @@ public static class DjuiTestSupport
     /// </summary>
     public static void ResetActionProbe()
         => DjuiActionRouter.ProbeReset();
+
+    /// <summary>
+    /// 校验 v6 手写深拷贝与源生成序列化语义等价性、全字段非默认覆盖及可变容器引用隔离。
+    /// </summary>
+    public static (bool Ok, string Message) VerifyV6DeepCloneEquivalence()
+    {
+        using var sampleDoc = JsonDocument.Parse("{\"k\":123,\"s\":\"ok\"}");
+        var elemNum = sampleDoc.RootElement.GetProperty("k").Clone();
+        var elemStr = sampleDoc.RootElement.GetProperty("s").Clone();
+
+        var source = new DjuiPageV6
+        {
+            ProtocolVersion = DjuiProtocolV6.ProtocolVersion,
+            SchemaVersion = DjuiProtocolV6.SchemaVersion,
+            PageId = "test_page",
+            Kind = "window",
+            LocalSize = new DjuiSizeV6 { Width = 900f, Height = 1600f },
+            Window = new DjuiWindowConfigV6
+            {
+                Mode = "modal",
+                Transition = new DjuiTransitionV6 { Open = "pop_in", Close = "fade_out" },
+            },
+            Responsive = new DjuiPageResponsiveV6
+            {
+                Wide = new DjuiWideOverridesV6
+                {
+                    Overrides = new Dictionary<string, Dictionary<string, JsonElement>>
+                    {
+                        ["root"] = new Dictionary<string, JsonElement>
+                        {
+                            ["transform.width"] = elemNum,
+                        },
+                    },
+                },
+            },
+            Root = new DjuiNodeV6
+            {
+                Id = "root",
+                StarType = "Panel",
+                Name = "根节点",
+                Basic = new DjuiBasicV6 { Visible = true, Disabled = false, IsStatic = true },
+                Transform = new DjuiTransformV6
+                {
+                    X = 1f, Y = 2f, Width = 300f, Height = 400f,
+                    Rotation = 15f, Scale = new[] { 1.1f, 0.9f }, Opacity = 0.8f, ZIndex = 5,
+                },
+                Anchor = new DjuiAnchorV6
+                {
+                    Target = "parent", Side = "Center",
+                    SafeEdges = new List<string> { "left", "top" },
+                },
+                Stretch = new DjuiStretchV6
+                {
+                    Style = "Both",
+                    Margins = new DjuiInsetsV6(10f, 20f, 30f, 40f),
+                },
+                AspectRatio = new DjuiAspectRatioV6 { Mode = "Fit", Ratio = 1.5f },
+                SceneFrame = new DjuiSceneFrameV6
+                {
+                    BackgroundId = "bg_main",
+                    Artboard = new DjuiSizeV6 { Width = 1080f, Height = 2400f },
+                },
+                Appearance = new DjuiAppearanceV6
+                {
+                    Image = "image/djui/icons/a.png",
+                    Background = "#112233",
+                    ImageTint = "#445566",
+                    ImageMask = "image/djui/masks/m.png",
+                    SlicedEdges = new[] { 1f, 2f, 3f, 4f },
+                    ImageBlurLevel = 2f,
+                    ImageFit = "cover",
+                    FocalX = 0.25f,
+                    FocalY = 0.75f,
+                    SourceSize = new DjuiSizeV6 { Width = 512f, Height = 256f },
+                    BorderThickness = 3f,
+                    BorderColor = "#778899",
+                    CornerRadius = 12f,
+                    ClipContent = true,
+                    Desaturated = true,
+                    ImageFlipX = true,
+                    ImageFlipY = true,
+                },
+                Text = new DjuiTextV6
+                {
+                    Text = "hello", FontSize = 36f, TextColor = "#FFFFFF",
+                    StrokeSize = 2f, StrokeColor = "#000000", Bold = true,
+                    Font = "ui/font/msyh", TextWrap = true, TextOverflow = "Ellipsis",
+                },
+                Button = new DjuiButtonV6
+                {
+                    ImageHover = "h.png", ImagePressed = "p.png", ImageDisabled = "d.png",
+                },
+                Progress = new DjuiProgressV6
+                {
+                    Value = 0.6f, ProgressionMode = "Horizontal", Rotation = 90f,
+                },
+                Layout = new DjuiLayoutV6
+                {
+                    Margin = new[] { 1f, 2f, 3f, 4f },
+                    Padding = new[] { 5f, 6f, 7f, 8f },
+                    AutoSize = "None",
+                    FlowOrientation = "Vertical",
+                    Spacing = new[] { 8f, 12f },
+                    HorizontalAlignment = "Left",
+                    VerticalAlignment = "Top",
+                    HorizontalContentAlignment = "Center",
+                    VerticalContentAlignment = "Center",
+                    GridFlow = "Row",
+                    FlowDirection = "LeftToRight",
+                    GridCount = 3,
+                    ContentOffset = new[] { 9f, 10f },
+                    ChildOrder = "Forward",
+                    AutoRelayout = true,
+                },
+                Interaction = new DjuiInteractionV6
+                {
+                    RoutedEvents = "All",
+                    AllowDrag = true,
+                    AllowDrop = false,
+                    Behaviors = new List<DjuiTouchBehaviorV6>
+                    {
+                        new() { Type = "TouchBehavior", ScaleFactor = 0.95f, EnablePressAnimation = true, EnableLongPress = true },
+                    },
+                },
+                Effects = new DjuiEffectsV6 { Preset = "button_default" },
+                Djui = new DjuiExtensionsV6
+                {
+                    Action = "open_test",
+                    ClickSoundId = "click_ok",
+                    Bindings = new Dictionary<string, string> { ["text"] = "test_key" },
+                    Locked = true,
+                },
+                WidthStretchRatio = 0.5f,
+                HeightStretchRatio = 0.6f,
+                WidthCompactRatio = 0.7f,
+                HeightCompactRatio = 0.8f,
+                TemplateRef = "tpl_card",
+                TemplateOverrides = new Dictionary<string, Dictionary<string, JsonElement>>
+                {
+                    ["title"] = new Dictionary<string, JsonElement>
+                    {
+                        ["text.text"] = elemStr,
+                    },
+                },
+                TemplateLocalSize = new DjuiSizeV6 { Width = 200f, Height = 100f },
+                Children = new List<DjuiNodeV6>
+                {
+                    new() { Id = "child_1", StarType = "Label", Name = "子标签" },
+                },
+            },
+        };
+
+        var clonedPage = DjuiDeepCloneV6.Page(source);
+        var clonedRoot = DjuiDeepCloneV6.Node(source.Root);
+
+        var srcJson = JsonSerializer.Serialize(source, DjuiJsonContextV6.Default.DjuiPageV6);
+        var dstJson = JsonSerializer.Serialize(clonedPage, DjuiJsonContextV6.Default.DjuiPageV6);
+        if (!string.Equals(srcJson, dstJson, StringComparison.Ordinal))
+            return (false, "DjuiDeepCloneV6.Page 序列化结果与源不一致");
+
+        var srcRootJson = JsonSerializer.Serialize(source.Root, DjuiJsonContextV6.Default.DjuiNodeV6);
+        var dstRootJson = JsonSerializer.Serialize(clonedRoot, DjuiJsonContextV6.Default.DjuiNodeV6);
+        if (!string.Equals(srcRootJson, dstRootJson, StringComparison.Ordinal))
+            return (false, "DjuiDeepCloneV6.Node 序列化结果与源不一致");
+
+        var spacing = clonedPage.Root.Layout?.Spacing;
+        if (spacing is null || spacing.Length != 2 || spacing[0] != 8f || spacing[1] != 12f)
+            return (false, "layout.spacing 复制失败（期望 [8, 12]）");
+
+        var normCases = new (float[] Input, float Expected0, float Expected1)[]
+        {
+            (Array.Empty<float>(), 0f, 0f),
+            (new[] { 8f }, 8f, 8f),
+            (new[] { 3f, 5f, 9f }, 3f, 5f),
+        };
+        for (var i = 0; i < normCases.Length; i++)
+        {
+            var probe = new DjuiLayoutV6 { Spacing = normCases[i].Input };
+            var probeClone = DjuiDeepCloneV6.Layout(probe);
+            if (probeClone.Spacing is null || probeClone.Spacing.Length != 2
+                || probeClone.Spacing[0] != normCases[i].Expected0
+                || probeClone.Spacing[1] != normCases[i].Expected1)
+                return (false, $"layout.spacing 归一化失败（输入长度 {normCases[i].Input.Length}）");
+        }
+
+        if (clonedPage.Root.TemplateLocalSize is null
+            || ReferenceEquals(source.Root.TemplateLocalSize, clonedPage.Root.TemplateLocalSize)
+            || clonedPage.Root.TemplateLocalSize.Width != 200f
+            || clonedPage.Root.TemplateLocalSize.Height != 100f)
+            return (false, "TemplateLocalSize 值复制或引用隔离失败");
+
+        var checkError = CheckMetadataIsolation(source, clonedPage, DjuiJsonContextV6.Default, "page", checkNonNull: true);
+        if (checkError != null) return (false, checkError);
+
+        return (true, "OK");
+    }
+
+    private static string? CheckMetadataIsolation(object src, object dst, DjuiJsonContextV6 ctx, string path, bool checkNonNull)
+    {
+        var typeInfo = ctx.GetTypeInfo(src.GetType());
+        if (typeInfo is null || typeInfo.Kind != JsonTypeInfoKind.Object) return null;
+
+        for (var i = 0; i < typeInfo.Properties.Count; i++)
+        {
+            var prop = typeInfo.Properties[i];
+            if (prop.Get is null) continue;
+            var propPath = $"{path}.{prop.Name}";
+            var sVal = prop.Get(src);
+            var dVal = prop.Get(dst);
+
+            if (sVal is null)
+            {
+                if (checkNonNull) return $"夹具字段为 null（请补全全字段夹具）: {propPath}";
+                if (dVal is not null) return $"null 语义不一致: {propPath}";
+                continue;
+            }
+            if (dVal is null) return $"深拷贝丢失字段: {propPath}";
+
+            var valType = sVal.GetType();
+            if (valType.IsValueType || valType == typeof(string)) continue;
+
+            if (ReferenceEquals(sVal, dVal))
+                return $"引用未隔离（浅拷贝）: {propPath}";
+
+            if (sVal is IDictionary sDict && dVal is IDictionary dDict)
+            {
+                if (sDict.Count != dDict.Count) return $"字典长度不一致: {propPath}";
+                foreach (DictionaryEntry entry in sDict)
+                {
+                    if (!dDict.Contains(entry.Key)) return $"字典缺失键 '{entry.Key}': {propPath}";
+                    var sEntry = entry.Value;
+                    var dEntry = dDict[entry.Key];
+                    if (sEntry is null || dEntry is null) continue;
+                    var eType = sEntry.GetType();
+                    if (!eType.IsValueType && eType != typeof(string) && ReferenceEquals(sEntry, dEntry))
+                        return $"嵌套容器引用未隔离: {propPath}[{entry.Key}]";
+                }
+                continue;
+            }
+
+            if (sVal is IList sList && dVal is IList dList)
+            {
+                if (sList.Count != dList.Count) return $"列表长度不一致: {propPath}";
+                for (var idx = 0; idx < sList.Count; idx++)
+                {
+                    var sItem = sList[idx];
+                    var dItem = dList[idx];
+                    if (sItem is null || dItem is null) continue;
+                    var iType = sItem.GetType();
+                    if (iType.IsValueType || iType == typeof(string)) continue;
+                    if (ReferenceEquals(sItem, dItem)) return $"列表元素引用未隔离: {propPath}[{idx}]";
+                    var err = CheckMetadataIsolation(sItem, dItem, ctx, $"{propPath}[{idx}]", checkNonNull: false);
+                    if (err != null) return err;
+                }
+                continue;
+            }
+
+            var nestedErr = CheckMetadataIsolation(sVal, dVal, ctx, propPath, checkNonNull: true);
+            if (nestedErr != null) return nestedErr;
+        }
+        return null;
+    }
 
 #endif
 

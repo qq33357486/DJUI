@@ -13,6 +13,8 @@ import DjuiFxSurface from '../../../../runtime/DjuiFxSurface.cs?raw'
 import DjuiLayoutArranger from '../../../../runtime/DjuiLayoutArranger.cs?raw'
 import DjuiLayoutSolver from '../../../../runtime/DjuiLayoutSolver.cs?raw'
 import DjuiCanvasV6 from '../../../../runtime/DjuiCanvasV6.cs?raw'
+import DjuiDeepCloneV6 from '../../../../runtime/DjuiDeepCloneV6.cs?raw'
+import DjuiJsonContextV6 from '../../../../runtime/DjuiJsonContextV6.cs?raw'
 import DjuiLayoutSessionV6 from '../../../../runtime/DjuiLayoutSessionV6.cs?raw'
 import DjuiImageVisualLayerV6 from '../../../../runtime/DjuiImageVisualLayerV6.cs?raw'
 import DjuiProgressVisualLayerV6 from '../../../../runtime/DjuiProgressVisualLayerV6.cs?raw'
@@ -33,7 +35,7 @@ import DjuiWindowManagerV6 from '../../../../runtime/DjuiWindowManagerV6.cs?raw'
 import DjuiWindowTransitionV6 from '../../../../runtime/DjuiWindowTransitionV6.cs?raw'
 import runtimeAgentsMd from '../../../../runtime/AGENTS.md?raw'
 
-export const RUNTIME_VERSION = '0.14.9'
+export const RUNTIME_VERSION = '0.14.10'
 
 export interface BundledRuntimeFile {
   name: string
@@ -54,6 +56,8 @@ export const RUNTIME_FILES: BundledRuntimeFile[] = [
   { name: 'DjuiLayoutArranger.cs', content: DjuiLayoutArranger },
   { name: 'DjuiLayoutSolver.cs', content: DjuiLayoutSolver },
   { name: 'DjuiCanvasV6.cs', content: DjuiCanvasV6 },
+  { name: 'DjuiDeepCloneV6.cs', content: DjuiDeepCloneV6 },
+  { name: 'DjuiJsonContextV6.cs', content: DjuiJsonContextV6 },
   { name: 'DjuiLayoutSessionV6.cs', content: DjuiLayoutSessionV6 },
   { name: 'DjuiImageVisualLayerV6.cs', content: DjuiImageVisualLayerV6 },
   { name: 'DjuiProgressVisualLayerV6.cs', content: DjuiProgressVisualLayerV6 },

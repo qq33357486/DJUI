@@ -85,7 +85,7 @@ public static class DjuiAudioSystem
         try
         {
             var json = GameFiles.ReadAllText(SoundsFile);
-            var config = JsonSerializer.Deserialize<DjuiSoundConfigJson>(json);
+            var config = JsonSerializer.Deserialize(json, DjuiAudioJsonContext.Default.DjuiSoundConfigJson);
             if (config?.Sounds == null) return;
 
             foreach (var sound in config.Sounds)

@@ -5,16 +5,11 @@ namespace DjuiRuntime;
 /// <summary>Applies the closed v6 wide-tier override allowlist to an isolated page copy.</summary>
 public static class DjuiResponsiveResolverV6
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = false };
-
     public static DjuiPageV6 Resolve(DjuiPageV6 source, bool wide)
     {
         ArgumentNullException.ThrowIfNull(source);
         if (!wide || source.Responsive?.Wide?.Overrides.Count is not > 0) return source;
-        var json = JsonSerializer.Serialize(source, JsonOptions);
-        var page = JsonSerializer.Deserialize<DjuiPageV6>(json, JsonOptions)
-            ?? throw new InvalidDataException("DJUI v6: 响应式页面复制失败");
-        CopyRuntimeMetadata(source.Root, page.Root);
+        var page = DjuiDeepCloneV6.Page(source);
         var nodes = new Dictionary<string, DjuiNodeV6>(StringComparer.Ordinal);
         Index(page.Root, nodes);
         foreach (var (nodeId, fields) in page.Responsive!.Wide.Overrides)
@@ -29,14 +24,6 @@ public static class DjuiResponsiveResolverV6
     {
         if (string.IsNullOrWhiteSpace(node.Id) || !nodes.TryAdd(node.Id, node)) throw new InvalidDataException($"DJUI v6: 页面节点 ID 为空或重复: {node.Id}");
         foreach (var child in node.Children) Index(child, nodes);
-    }
-
-    private static void CopyRuntimeMetadata(DjuiNodeV6 source, DjuiNodeV6 target)
-    {
-        if (!string.Equals(source.Id, target.Id, StringComparison.Ordinal) || source.Children.Count != target.Children.Count)
-            throw new InvalidDataException("DJUI v6: responsive clone structure changed");
-        target.TemplateLocalSize = source.TemplateLocalSize == null ? null : new DjuiSizeV6 { Width = source.TemplateLocalSize.Width, Height = source.TemplateLocalSize.Height };
-        for (var i = 0; i < source.Children.Count; i++) CopyRuntimeMetadata(source.Children[i], target.Children[i]);
     }
 
     internal static void ApplyOverride(DjuiNodeV6 node, string path, JsonElement value) => Apply(node, path, value);

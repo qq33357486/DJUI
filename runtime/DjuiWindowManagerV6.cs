@@ -2,7 +2,6 @@
 
 using GameCore.Files;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using GameUI.Control;
 using GameUI.Control.Extensions;
 using GameUI.Device;
@@ -16,7 +15,6 @@ public static class DjuiWindowManagerV6
     private const string RootDir = "user_files/djui";
     private const string ProjectFile = RootDir + "/project.json";
     private const string PagesDir = RootDir + "/pages";
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
     private static readonly Dictionary<string, DjuiPageV6> Pages = new();
     private static readonly Dictionary<string, DjuiTreeInstanceV6> Instances = new();
     private static readonly Dictionary<string, List<string>> PageInstances = new();
@@ -116,7 +114,7 @@ public static class DjuiWindowManagerV6
             PinnedPages.Add(pageId);
         }
         _poolCapacity = Math.Max(0, _project.PoolCapacity ?? DefaultPoolCapacity);
-        Game.Logger.LogInformation("DJUI v6: 已严格加载 {Count} 个页面（窗口池容量 {Capacity}，钉住 {Pinned} 页）", Pages.Count, _poolCapacity, PinnedPages.Count);
+        Game.Logger.LogInformation("DJUI v6: 已严格加载 {Count} 个页面（窗口池容量 {Capacity}，钉住 {Pinned} 页，JSON: SourceGen）", Pages.Count, _poolCapacity, PinnedPages.Count);
     }
 
     /// <summary>兼容业务页面语义：同一 pageId 只打开一个单例窗口。已开＝置顶聚焦（重挂视觉树末尾，命中序＝树序，ZIndex 不参与命中）。</summary>
@@ -934,7 +932,12 @@ public static class DjuiWindowManagerV6
     private static T DeserializeStrict<T>(string file) where T : class
     {
         var json = GameFiles.ReadAllText(file);
-        return JsonSerializer.Deserialize<T>(json, JsonOptions) ?? throw new InvalidDataException($"DJUI v6: JSON 为空: {file}");
+        object? result = typeof(T) == typeof(DjuiPageV6)
+            ? JsonSerializer.Deserialize(json, DjuiJsonContextV6.Default.DjuiPageV6)
+            : typeof(T) == typeof(DjuiProjectV6)
+                ? JsonSerializer.Deserialize(json, DjuiJsonContextV6.Default.DjuiProjectV6)
+                : throw new InvalidOperationException($"DJUI v6: 未登记的 JSON 类型: {typeof(T).Name}");
+        return (T)(result ?? throw new InvalidDataException($"DJUI v6: JSON 为空: {file}"));
     }
 
     private static void RequireVersion(int protocolVersion, int schemaVersion, string file)

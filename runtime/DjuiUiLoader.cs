@@ -3,6 +3,7 @@
 
 #if CLIENT
 
+using System.Globalization;
 using System.IO;
 using GameCore.Files;
 using System.Numerics;
@@ -33,35 +34,78 @@ public class DjuiUiLoader
         if (string.IsNullOrWhiteSpace(raw)) return false;
 
         var value = raw.Trim();
-        try
+        if (value[0] == '#')
+            return TryParseHexColor(value, out color);
+
+        var match = Regex.Match(value, @"^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$", RegexOptions.IgnoreCase);
+        if (!match.Success) return false;
+
+        if (!int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var r)
+            || !int.TryParse(match.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var g)
+            || !int.TryParse(match.Groups[3].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var b))
+            return false;
+
+        var a = 255;
+        if (match.Groups[4].Success)
         {
-            if (value.StartsWith("#"))
-            {
-                color = value.Length == 9
-                    ? ColorExtensions.FromRgbaHex(value)
-                    : ColorExtensions.FromHex(value);
+            if (!float.TryParse(match.Groups[4].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var alpha) || !float.IsFinite(alpha))
+                return false;
+            a = alpha <= 1f ? Math.Clamp((int)MathF.Round(alpha * 255f), 0, 255) : Math.Clamp((int)MathF.Round(alpha), 0, 255);
+        }
+        color = Color.FromArgb(a, Math.Clamp(r, 0, 255), Math.Clamp(g, 0, 255), Math.Clamp(b, 0, 255));
+        return true;
+    }
+
+    private static bool TryParseHexColor(string value, out Color color)
+    {
+        color = Color.White;
+        switch (value.Length)
+        {
+            case 4:
+                if (!TryParseHexNibble(value[1], out var r4)
+                    || !TryParseHexNibble(value[2], out var g4)
+                    || !TryParseHexNibble(value[3], out var b4))
+                    return false;
+                color = Color.FromArgb(255, r4 * 17, g4 * 17, b4 * 17);
                 return true;
-            }
+            case 7:
+                if (!TryParseHexByte(value[1], value[2], out var r)
+                    || !TryParseHexByte(value[3], value[4], out var g)
+                    || !TryParseHexByte(value[5], value[6], out var b))
+                    return false;
+                color = Color.FromArgb(255, r, g, b);
+                return true;
+            case 9:
+                if (!TryParseHexByte(value[1], value[2], out var r9)
+                    || !TryParseHexByte(value[3], value[4], out var g9)
+                    || !TryParseHexByte(value[5], value[6], out var b9)
+                    || !TryParseHexByte(value[7], value[8], out var a9))
+                    return false;
+                color = Color.FromArgb(a9, r9, g9, b9);
+                return true;
+            default:
+                return false;
+        }
+    }
 
-            var match = Regex.Match(value, @"^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$", RegexOptions.IgnoreCase);
-            if (!match.Success) return false;
-
-            var r = Math.Clamp(int.Parse(match.Groups[1].Value), 0, 255);
-            var g = Math.Clamp(int.Parse(match.Groups[2].Value), 0, 255);
-            var b = Math.Clamp(int.Parse(match.Groups[3].Value), 0, 255);
-            var a = 255;
-            if (match.Groups[4].Success)
-            {
-                var alpha = float.Parse(match.Groups[4].Value);
-                a = alpha <= 1f ? Math.Clamp((int)MathF.Round(alpha * 255f), 0, 255) : Math.Clamp((int)MathF.Round(alpha), 0, 255);
-            }
-            color = Color.FromArgb(a, r, g, b);
+    private static bool TryParseHexByte(char hi, char lo, out int value)
+    {
+        if (TryParseHexNibble(hi, out var h) && TryParseHexNibble(lo, out var l))
+        {
+            value = (h << 4) | l;
             return true;
         }
-        catch
-        {
-            return false;
-        }
+        value = 0;
+        return false;
+    }
+
+    private static bool TryParseHexNibble(char c, out int value)
+    {
+        if (c is >= '0' and <= '9') { value = c - '0'; return true; }
+        if (c is >= 'a' and <= 'f') { value = c - 'a' + 10; return true; }
+        if (c is >= 'A' and <= 'F') { value = c - 'A' + 10; return true; }
+        value = 0;
+        return false;
     }
 
     /// <summary>

@@ -11,5 +11,6 @@
     <Compile Include="../../runtime/DjuiTransitionRegistry.cs" Link="DjuiTransitionRegistry.cs" />
     <Compile Include="../../runtime/DjuiTransitionPlayer.cs" Link="DjuiTransitionPlayer.cs" />
     <Compile Include="../../runtime/DjuiWindowTransitionV6.cs" Link="DjuiWindowTransitionV6.cs" />
+    <Compile Include="../../runtime/DjuiDeepCloneV6.cs" Link="Runtime/DjuiDeepCloneV6.cs" />
   </ItemGroup>
 </Project>

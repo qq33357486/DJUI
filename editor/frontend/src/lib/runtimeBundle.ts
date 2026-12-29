@@ -35,7 +35,7 @@ import DjuiWindowManagerV6 from '../../../../runtime/DjuiWindowManagerV6.cs?raw'
 import DjuiWindowTransitionV6 from '../../../../runtime/DjuiWindowTransitionV6.cs?raw'
 import runtimeAgentsMd from '../../../../runtime/AGENTS.md?raw'
 
-export const RUNTIME_VERSION = '0.14.10'
+export const RUNTIME_VERSION = '0.14.11'
 
 export interface BundledRuntimeFile {
   name: string

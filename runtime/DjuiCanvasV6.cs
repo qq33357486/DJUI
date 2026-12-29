@@ -148,6 +148,7 @@ public static class DjuiLayoutSolverV6
     public static Dictionary<string, DjuiRectV6> SolveV6(DjuiPageV6 page, DjuiCanvasPlanV6 plan, Dictionary<string, float>? sceneScales = null)
     {
         var solved = new Dictionary<string, DjuiRectV6>();
+        if (page?.Root == null || plan == null) return solved;
         solved[page.Root.Id] = new DjuiRectV6(0, 0, plan.CanvasRect.Width, plan.CanvasRect.Height); // root is local to the window host
         // 图帧锚定,场景画板优先显式声明 backgroundId；旧页面才兼容回退到
         // 根下第一个 stretch Both + image 节点。不要再让新页面依赖节点顺序。

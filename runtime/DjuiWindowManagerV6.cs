@@ -117,6 +117,9 @@ public static class DjuiWindowManagerV6
         Game.Logger.LogInformation("DJUI v6: 已严格加载 {Count} 个页面（窗口池容量 {Capacity}，钉住 {Pinned} 页，JSON: SourceGen）", Pages.Count, _poolCapacity, PinnedPages.Count);
     }
 
+    /// <summary>查询页面是否已加载登记（避免业务侧用 try/catch OpenWindow 探测页面是否存在）。</summary>
+    public static bool HasPage(string pageId) => !string.IsNullOrEmpty(pageId) && Pages.ContainsKey(pageId);
+
     /// <summary>兼容业务页面语义：同一 pageId 只打开一个单例窗口。已开＝置顶聚焦（重挂视觉树末尾，命中序＝树序，ZIndex 不参与命中）。</summary>
     public static Panel OpenWindow(string pageId)
     {

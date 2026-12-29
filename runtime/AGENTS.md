@@ -22,8 +22,11 @@ using DjuiRuntime;
 // 1. 初始化：严格加载 protocolVersion=6/schemaVersion=1 项目与页面
 DjuiWindowManagerV6.Initialize();
 
-// 2. 页面单例：重复打开同一 pageId 不会创建重复窗口
-Panel root = DjuiWindowManagerV6.OpenWindow("main_menu");
+// 2. 页面单例：重复打开同一 pageId 不会创建重复窗口；可先用 HasPage 检查页面是否已发布（免 try/catch）
+if (DjuiWindowManagerV6.HasPage("main_menu"))
+{
+    Panel root = DjuiWindowManagerV6.OpenWindow("main_menu");
+}
 
 // 3. 页面作用域查询；不要使用全局裸节点 ID
 var btn = DjuiWindowManagerV6.GetSingletonControl<Button>("main_menu", "button_start");

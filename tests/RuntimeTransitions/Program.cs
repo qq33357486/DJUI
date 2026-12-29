@@ -11,7 +11,13 @@ void Near(float actual, float expected, string label)
     if (MathF.Abs(actual - expected) > 0.001f) throw new Exception($"{label}: {actual} != {expected}");
 }
 void Check(bool ok, string label) { assertions++; if (!ok) throw new Exception(label); }
-void Tick(int ms) { foreach (var t in Game.Thinkers.ToArray()) t.Think(ms); }
+void Frame(int ms) { foreach (var t in Game.Thinkers.ToArray()) if (t.DoesThink) t.Think(ms); }
+// 0.14.8 起长帧增量封顶 50ms 且首帧不计时。用受控帧推进指定的有效播放时间。
+void Tick(int ms)
+{
+    Frame(0);
+    for (int t = 0; t < ms; t += 10) Frame(Math.Min(10, ms - t));
+}
 DjuiTreeInstanceV6 Create(float width = 1080, float height = 2400)
 {
     var t = new DjuiTreeInstanceV6();
@@ -45,12 +51,17 @@ var done = 0;
 var pop = DjuiTransitionPlayer.PlayWindow(tree, "pop_in", () => done++);
 Near(tree.Root.Scale.X, 1, "根几何固定"); Near(layer.Scale.X, 1, "全屏不缩放");
 Near(layer.Position.Y, 0, "全屏不偏移"); Near(layer.Opacity, .4f, "不写子层透明度");
-Near(sheet.Scale.X, .85f, "内容起始比例");
-var expectedHint = pivot + (originalHintCenter - pivot) * .85f;
+// 0.14.9 的连续回弹曲线从 0.86 开始。明确锁定兼容基线，仍按共享中心校验每个子树。
+Near(sheet.Scale.X, .86f, "内容起始比例");
+var expectedHint = pivot + (originalHintCenter - pivot) * .86f;
 Near(Center(hint).Y, expectedHint.Y, "提示共享中心");
-Near((Center(hint) - Center(sheet)).Y, (originalHintCenter - originalSheetCenter).Y * .85f, "独立子树相对坐标");
+Near((Center(hint) - Center(sheet)).Y, (originalHintCenter - originalSheetCenter).Y * .86f, "独立子树相对坐标");
 Check(ReferenceEquals(hint.Parent, tree.Root), "不重挂树");
-Tick(280);
+Frame(700);
+Near(sheet.Scale.X, .86f, "建树长帧不跳过首帧");
+Frame(700);
+Near(tree.Root.Opacity, 1f - MathF.Pow(1 - .05f / .28f, 2), "次帧按 50ms 封顶");
+Tick(230);
 Near(sheet.Scale.X, 1, "pop终帧归一"); Near(hint.Position.Y, 2100, "提示归一");
 Check(done == 1 && tree.Session.SubscriberCount == 0, "完成一次并退订");
 Check(!Get(tree, "hidden").Visible && Get(tree, "hidden").Opacity == 0, "隐藏概率层不显现");
@@ -84,10 +95,13 @@ tree.Root.Opacity = 0;
 DjuiTransitionPlayer.PlayWindow(tree, "fade_in"); Tick(250);
 Near(tree.Root.Opacity, 0, "根透明度零不唤醒");
 Check(DjuiTransitionPlayer.PlayWindow(tree, "none") == -1, "none同步交由manager摘栈");
+Check(DjuiTransitionPlayer.PlayWindow(tree, null) == -1, "缺省不播放");
+Check(DjuiTransitionPlayer.PlayWindow(tree, " ") == -1, "空白不播放");
+Check(DjuiTransitionPlayer.PlayWindow(tree, "NoNe") == -1, "显式禁用不区分大小写");
 
 var full = Create(); full.Session.CurrentPage.Window!.Mode = "fullscreen";
 DjuiTransitionPlayer.PlayWindow(full, "pop_in");
-Near(full.Root.Scale.X, .85f, "fullscreen保留整根行为");
+Near(full.Root.Scale.X, .86f, "fullscreen保留整根行为");
 Check(full.Session.SubscriberCount == 0, "fullscreen不分组"); DjuiTransitionPlayer.Stop(full.Root);
 
 var shooting = Create();

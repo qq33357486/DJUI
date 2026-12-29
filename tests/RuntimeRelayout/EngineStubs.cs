@@ -198,6 +198,7 @@ namespace GameUI.Device
 namespace DjuiRuntime
 {
     using GameUI.Control;
+    public sealed class DjuiSoundConfigJson { }
     public static class DjuiActionRouter { public static void BindAction(Control c, string? action) { } }
     public static class DjuiAudioSystem { public static void Initialize() { } public static void BindClickSound(Control c, string? sound) { } }
     public static class DjuiEffectPlayer { public static void Stop(Control c) { } }

@@ -22,5 +22,7 @@
     <Compile Include="../../runtime/DjuiProgressVisualLayerV6.cs" Link="Runtime/DjuiProgressVisualLayerV6.cs" />
     <Compile Include="../../runtime/DjuiBorderVisualLayerV6.cs" Link="Runtime/DjuiBorderVisualLayerV6.cs" />
     <Compile Include="../../runtime/DjuiButtonStateV6.cs" Link="Runtime/DjuiButtonStateV6.cs" />
+    <Compile Include="../../runtime/DjuiDeepCloneV6.cs" Link="Runtime/DjuiDeepCloneV6.cs" />
+    <Compile Include="../../runtime/DjuiJsonContextV6.cs" Link="Runtime/DjuiJsonContextV6.cs" />
   </ItemGroup>
 </Project>

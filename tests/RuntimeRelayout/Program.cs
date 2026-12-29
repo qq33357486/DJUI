@@ -6,6 +6,10 @@ using GameUI.Extensions;
 using GameUI.Struct;
 
 var checks = 0;
+var firstChanceExceptions = new List<string>();
+void OnFirstChance(object? _, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+    => firstChanceExceptions.Add($"{e.Exception.GetType().Name}: {e.Exception.Message}");
+AppDomain.CurrentDomain.FirstChanceException += OnFirstChance;
 void Check(bool ok, string message) { checks++; if (!ok) throw new Exception(message); }
 void Near(float actual, float expected, string message) { checks++; if (MathF.Abs(actual - expected) > 0.001f) throw new Exception($"{message}: {actual} != {expected}"); }
 void Settle(int ms) { for (var remaining = ms; remaining > 0; remaining -= 16) Game.Tick(); }
@@ -191,9 +195,26 @@ try
     rawSession.SetNodeUpdater((_, _, _) => legacyCalls++);
     rawSession.Relayout();
     Check(legacyCalls == 1, "旧签名 SetNodeUpdater 仍可注册并回调");
+
+    // ===== H. 零异常保障：构造/开窗/重排、SolveV6 判空、HasPage、TryParseColor 均不得触发首次机会异常 =====
+    Check(firstChanceExceptions.Count == 0, $"建树/开窗/重排不应触发任何异常，实际: {string.Join(" | ", firstChanceExceptions)}");
+    Check(DjuiLayoutSolverV6.SolveV6(null!, rawSession.CurrentPlan).Count == 0, "SolveV6(null, plan) 返回空字典");
+    Check(DjuiLayoutSolverV6.SolveV6(new DjuiPageV6 { Root = null! }, rawSession.CurrentPlan).Count == 0, "SolveV6(Root=null) 返回空字典");
+    Check(DjuiWindowManagerV6.HasPage("town_main"), "HasPage 已加载页面返回 true");
+    Check(!DjuiWindowManagerV6.HasPage("not_exists"), "HasPage 不存在页面返回 false");
+    Check(!DjuiWindowManagerV6.HasPage(""), "HasPage 空字符串返回 false");
+    Check(DjuiTreeBuilderV6.TryParseColor("#0F8", out var c3) && c3 == Color.FromArgb(255, 0, 255, 136), "TryParseColor #RGB");
+    Check(DjuiTreeBuilderV6.TryParseColor("#112233", out var c6) && c6 == Color.FromArgb(255, 17, 34, 51), "TryParseColor #RRGGBB");
+    Check(DjuiTreeBuilderV6.TryParseColor("#11223380", out var c8) && c8 == Color.FromArgb(128, 17, 34, 51), "TryParseColor #RRGGBBAA");
+    Check(DjuiTreeBuilderV6.TryParseColor("rgb(10, 20, 30)", out var crgb) && crgb == Color.FromArgb(255, 10, 20, 30), "TryParseColor rgb()");
+    Check(DjuiTreeBuilderV6.TryParseColor("rgba(10, 20, 30, 0.5)", out var crgba) && crgba == Color.FromArgb(128, 10, 20, 30), "TryParseColor rgba()");
+    foreach (var bad in new[] { "", "transparent", "#12", "#GGGGGG", "#1122334455", "rgba(1,2,3,bad)", "rgba(1,2,3,1.2.3)" })
+        Check(!DjuiTreeBuilderV6.TryParseColor(bad, out _), $"TryParseColor 非法色值返回 false: {bad}");
+    Check(firstChanceExceptions.Count == 0, $"判空/HasPage/TryParseColor 不应触发任何异常，实际: {string.Join(" | ", firstChanceExceptions)}");
 }
 finally
 {
+    AppDomain.CurrentDomain.FirstChanceException -= OnFirstChance;
     DjuiWindowManagerV6.CloseAll();
     Directory.SetCurrentDirectory(originalCwd);
     Directory.Delete(work, true);

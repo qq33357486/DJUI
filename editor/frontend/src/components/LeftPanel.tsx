@@ -251,9 +251,11 @@ export default function LeftPanel({ pages, onNewPage, onSwitchPage, onDeletePage
 
   const handleDeletePage = (pageId: string, e: React.MouseEvent) => {
     e.stopPropagation()
+    const displayName = allPages[pageId]?.root?.name?.trim() || pageId
+    const deleteLabel = displayName !== pageId ? `${displayName} (${pageId})` : pageId
     Modal.confirm({
       title: '删除',
-      content: `确定删除「${pageId}」吗？此操作不可恢复。`,
+      content: `确定删除「${deleteLabel}」吗？此操作不可恢复。`,
       okText: '删除',
       okType: 'danger',
       cancelText: '取消',
@@ -274,9 +276,11 @@ export default function LeftPanel({ pages, onNewPage, onSwitchPage, onDeletePage
       const pageId = state.activePageId
       if (!pageId) return
       e.preventDefault()
+      const displayName = state.allPages[pageId]?.root?.name?.trim() || pageId
+      const deleteLabel = displayName !== pageId ? `${displayName} (${pageId})` : pageId
       Modal.confirm({
         title: '删除',
-        content: `确定删除「${pageId}」吗？此操作不可恢复。`,
+        content: `确定删除「${deleteLabel}」吗？此操作不可恢复。`,
         okText: '删除',
         okType: 'danger',
         cancelText: '取消',
@@ -317,6 +321,8 @@ export default function LeftPanel({ pages, onNewPage, onSwitchPage, onDeletePage
         }
       }
 
+      const displayName = page?.root?.name?.trim() || p
+
       return {
         key: PAGE_KEY(p),
         title: (
@@ -328,7 +334,13 @@ export default function LeftPanel({ pages, onNewPage, onSwitchPage, onDeletePage
           }}>
             <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
               {icon}
-              <span style={{ marginLeft: 6 }}>{p}</span>
+              {displayName !== p ? (
+                <Tooltip title={p}>
+                  <span style={{ marginLeft: 6 }}>{displayName}</span>
+                </Tooltip>
+              ) : (
+                <span style={{ marginLeft: 6 }}>{displayName}</span>
+              )}
               <Tag style={{ marginLeft: 6, fontSize: 10 }}>{kindTag}</Tag>
             </span>
             <span style={{ display: 'flex', flexShrink: 0, marginLeft: 8 }} onClick={e => e.stopPropagation()}>
